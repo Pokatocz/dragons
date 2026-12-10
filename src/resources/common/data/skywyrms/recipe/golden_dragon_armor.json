@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "pattern": [
+    "M M",
+    "SMS",
+    "M M"
+  ],
+  "key": {
+    "M": "minecraft:gold_ingot",
+    "S": "skywyrms:dragon_scale"
+  },
+  "result": {
+    "id": "skywyrms:golden_dragon_armor",
+    "count": 1
+  }
+}

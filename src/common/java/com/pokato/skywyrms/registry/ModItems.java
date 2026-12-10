@@ -40,6 +40,38 @@ public final class ModItems {
    private static final Map<DragonKind, Item> SPAWN_EGGS = new EnumMap<>(DragonKind.class);
    private static final Map<DragonKind, DragonEggItem> DRAGON_EGGS = new EnumMap<>(DragonKind.class);
    private static CreativeModeTab mainTab;
+   private static Item scale;
+   private static Item saddlebags;
+   private static final com.pokato.skywyrms.item.DragonArmorItem[] ARMORS = new com.pokato.skywyrms.item.DragonArmorItem[4];
+
+   /** 2.0: dropped by every dragon that is killed; needed for dragon armor and saddlebags */
+   public static synchronized Item scale() {
+      if (scale == null) {
+         scale = new Item(properties(Skywyrms.id("dragon_scale")));
+      }
+
+      return scale;
+   }
+
+   public static synchronized Item saddlebags() {
+      if (saddlebags == null) {
+         saddlebags = new Item(properties(Skywyrms.id("dragon_saddlebags")).stacksTo(1));
+      }
+
+      return saddlebags;
+   }
+
+   /** tier 1 iron, 2 golden, 3 diamond, 4 netherite */
+   public static synchronized com.pokato.skywyrms.item.DragonArmorItem armor(int tier) {
+      com.pokato.skywyrms.item.DragonArmorItem item = ARMORS[tier - 1];
+      if (item == null) {
+         Properties p = properties(Skywyrms.id(com.pokato.skywyrms.item.DragonArmorItem.NAMES[tier - 1] + "_dragon_armor")).stacksTo(1);
+         item = new com.pokato.skywyrms.item.DragonArmorItem(tier, tier == 4 ? p.fireResistant() : p);
+         ARMORS[tier - 1] = item;
+      }
+
+      return item;
+   }
 
    private ModItems() {
    }
@@ -100,6 +132,13 @@ public final class ModItems {
                for (DragonKind kind : DragonKind.values()) {
                   output.accept(dragonEgg(kind));
                }
+
+               output.accept(scale());
+               for (int tier = 1; tier <= 4; tier++) {
+                  output.accept(armor(tier));
+               }
+
+               output.accept(saddlebags());
             })
             .build();
       }
@@ -128,7 +167,9 @@ public final class ModItems {
       //#elif MC >= 12111
    private static Item spawnEgg(Identifier id, EntityType<? extends Mob> type) {
       //#endif
-      //#if MC >= 12109
+      //#if MC >= 260400
+      return new SpawnEggItem(properties(id).spawns(type));
+      //#elif MC >= 12109
       return new SpawnEggItem(properties(id).spawnEgg(type));
       //#elif MC >= 12104 && MC < 12109
       return new SpawnEggItem(type, properties(id));
@@ -147,6 +188,13 @@ public final class ModItems {
       for (DragonKind kind : DragonKind.values()) {
          registrar.accept(dragonEggId(kind), dragonEgg(kind));
       }
+
+      registrar.accept(Skywyrms.id("dragon_scale"), scale());
+      for (int tier = 1; tier <= 4; tier++) {
+         registrar.accept(Skywyrms.id(com.pokato.skywyrms.item.DragonArmorItem.NAMES[tier - 1] + "_dragon_armor"), armor(tier));
+      }
+
+      registrar.accept(Skywyrms.id("dragon_saddlebags"), saddlebags());
    }
 
    //#if MC < 12111

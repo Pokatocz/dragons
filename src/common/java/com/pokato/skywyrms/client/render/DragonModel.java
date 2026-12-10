@@ -35,6 +35,9 @@ public class DragonModel extends HierarchicalModel<DragonEntity> {
    private final Skeleton skeleton = new Skeleton();
    private final ModelPart[] parts;
    private final Bone[] bones;
+   private final float[] rest;
+   private final int[] gearOf;
+   private final boolean gearPass;
    private static final float SHEET_GAP = 0.1F;
 
    //#if MC < 12102
@@ -44,6 +47,11 @@ public class DragonModel extends HierarchicalModel<DragonEntity> {
 
    //#endif
    public DragonModel(ModelPart root, GeoData geo) {
+      this(root, geo, false);
+   }
+
+   /** gearPass: this copy of the model draws only the armor and saddlebags (DragonGearLayer), the normal one never draws them */
+   public DragonModel(ModelPart root, GeoData geo, boolean gearPass) {
       //#if MC >= 12102
       super(root);
       //#else
@@ -52,6 +60,9 @@ public class DragonModel extends HierarchicalModel<DragonEntity> {
       int count = geo.parts.size();
       this.parts = new ModelPart[count];
       this.bones = new Bone[count];
+      this.rest = new float[count * 3];
+      this.gearOf = new int[count];
+      this.gearPass = gearPass;
       Map<String, ModelPart> byName = new HashMap<>();
 
       for (int i = 0; i < count; i++) {
@@ -63,6 +74,13 @@ public class DragonModel extends HierarchicalModel<DragonEntity> {
          this.skeleton.add(bone);
          this.parts[i] = modelPart;
          this.bones[i] = bone;
+         this.rest[i * 3] = part.sx;
+         this.rest[i * 3 + 1] = part.sy;
+         this.rest[i * 3 + 2] = part.sz;
+         this.gearOf[i] = part.gear;
+         if (gearPass && part.gear == 0) {
+            modelPart.skipDraw = true;
+         }
       }
    }
 
@@ -129,10 +147,14 @@ public class DragonModel extends HierarchicalModel<DragonEntity> {
          part.xRot = bone.rx;
          part.yRot = bone.ry;
          part.zRot = bone.rz;
-         part.xScale = bone.sx;
-         part.yScale = bone.sy;
-         part.zScale = bone.sz;
+         part.xScale = bone.sx * this.rest[i * 3];
+         part.yScale = bone.sy * this.rest[i * 3 + 1];
+         part.zScale = bone.sz * this.rest[i * 3 + 2];
          part.visible = bone.visible;
+         int gear = this.gearOf[i];
+         if (gear != 0) {
+            part.visible = this.gearPass && (gear == 1 ? state.armorTier > 0 : state.bags);
+         }
       }
    }
 }

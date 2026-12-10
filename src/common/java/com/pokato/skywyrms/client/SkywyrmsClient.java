@@ -15,6 +15,7 @@ public final class SkywyrmsClient {
 
    public static void init() {
       Skywyrms.LOGGER.info("Skywyrms client init");
+      com.pokato.skywyrms.ability.DragonAbilities.breathFx = com.pokato.skywyrms.client.fx.Fx::breath;
    }
 
    public static void registerRenderers(SkywyrmsClient.RendererRegistrar registrar) {

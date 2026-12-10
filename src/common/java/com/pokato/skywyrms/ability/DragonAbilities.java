@@ -18,6 +18,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.damagesource.DamageTypes;
@@ -43,6 +44,10 @@ import net.minecraft.world.level.ClipContext.Block;
 import net.minecraft.world.level.ClipContext.Fluid;
 import net.minecraft.world.level.block.BaseFireBlock;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.IronBarsBlock;
+//#if MC < 260400
+import net.minecraft.world.level.block.SoundType;
+//#endif
 import net.minecraft.world.level.block.state.BlockState;
 //#if MC >= 12111
 import net.minecraft.world.level.gamerules.GameRules;
@@ -65,6 +70,7 @@ public final class DragonAbilities {
          case LIGHTNING -> 30;
          case VENOM_SPIT -> 25;
          case VOID_BLINK -> 40;
+         case BOULDER -> 30;
          default -> 0;
       };
    }
@@ -74,6 +80,7 @@ public final class DragonAbilities {
          case LIGHTNING -> 14;
          case VENOM_SPIT -> 12;
          case VOID_BLINK -> 24;
+         case BOULDER -> 16;
          default -> 0;
       };
    }
@@ -83,6 +90,7 @@ public final class DragonAbilities {
          case LIGHTNING -> 34.0;
          case VENOM_SPIT -> 29.0;
          case VOID_BLINK -> 26.0;
+         case BOULDER -> 30.0;
          default -> 14.5;
       };
    }
@@ -97,11 +105,48 @@ public final class DragonAbilities {
    }
 
    private static boolean mobGriefing(ServerLevel level) {
+      return ModConfig.get().breathAffectsBlocks && griefRule(level);
+   }
+
+   /** the game rule mobGriefing alone */
+   private static boolean griefRule(ServerLevel level) {
       //#if MC < 12111
-      return !ModConfig.get().breathAffectsBlocks ? false : level.getGameRules().getBoolean(GameRules.RULE_MOBGRIEFING);
+      return level.getGameRules().getBoolean(GameRules.RULE_MOBGRIEFING);
       //#else
-      return !ModConfig.get().breathAffectsBlocks ? false : (Boolean)level.getGameRules().get(GameRules.MOB_GRIEFING);
+      return (Boolean)level.getGameRules().get(GameRules.MOB_GRIEFING);
       //#endif
+   }
+
+   /**
+    * 2.0: what a thrown boulder breaks where it lands - the soft and the brittle: glass and panes, leaves, ice, snow,
+    * dirt, sand, wood. Nothing that holds things (chests, signs...), nothing as hard as stone, nothing unbreakable.
+    */
+   public static boolean boulderBreaks(Level level, BlockPos pos, BlockState state) {
+      if (state.isAir() || state.hasBlockEntity()) {
+         return false;
+      }
+
+      float hardness = state.getDestroySpeed(level, pos);
+      if (hardness < 0.0F || hardness > 2.0F) {
+         return false;
+      }
+
+      return state.is(BlockTags.LEAVES)
+         || state.is(BlockTags.ICE)
+         || state.is(BlockTags.SNOW)
+         || state.is(BlockTags.DIRT)
+         || state.is(BlockTags.SAND)
+         || state.is(BlockTags.IMPERMEABLE)
+         || state.is(BlockTags.LOGS)
+         || state.is(BlockTags.PLANKS)
+         || state.is(BlockTags.WOODEN_SLABS)
+         || state.is(BlockTags.WOODEN_STAIRS)
+         || state.is(BlockTags.WOODEN_FENCES)
+         //#if MC >= 260400
+         || state.getBlock() instanceof IronBarsBlock && state.getSounds().equals(java.util.Optional.of(net.minecraft.world.level.block.sounds.BlockSoundSets.GLASS));
+         //#else
+         || state.getBlock() instanceof IronBarsBlock && state.getSoundType() == SoundType.GLASS;
+         //#endif
    }
 
    private static void sound(ServerLevel level, Vec3 at, SoundEvent sound, float volume, float pitch) {
@@ -147,90 +192,44 @@ public final class DragonAbilities {
       return best;
    }
 
-   private static void line(ServerLevel level, ParticleOptions particle, Vec3 from, Vec3 to, double step, int count, double spread, double speed) {
-      Vec3 delta = to.subtract(from);
-      double length = delta.length();
-      int points = (int)Math.min(150.0, Math.max(1.0, length / step));
+   /** 2.0: the looks of the breaths; set by the client (client/fx/Fx), a server has none */
+   public static java.util.function.Consumer<DragonEntity> breathFx;
 
-      for (int i = 0; i <= points; i++) {
-         Vec3 p = from.add(delta.scale((double)i / points));
-         level.sendParticles(particle, p.x, p.y, p.z, count, spread, spread, spread, speed);
+   public static void breathParticles(DragonEntity dragon) {
+      if (breathFx != null) {
+         breathFx.accept(dragon);
       }
    }
 
-   public static void breathParticles(DragonEntity dragon) {
-      Level level = dragon.level();
-      RandomSource random = dragon.getRandom();
-      Vec3 mouth = dragon.mouthPosition();
-      Vec3 dir = direction(mouth, dragon.aimPoint(20.0), dragon);
-      Vec3 carry = new Vec3(dragon.getX() - dragon.xo, dragon.getY() - dragon.yo, dragon.getZ() - dragon.zo);
-      switch (dragon.getKind().ability()) {
-         case FIRE_BREATH:
-            stream(level, random, ModParticles.ember(), mouth, dir, carry, 7, 0.08645000000000001, 1.2635, 0.46549999999999997);
+   public static Vec3 breathDirection(DragonEntity dragon) {
+      return direction(dragon.mouthPosition(), dragon.aimPoint(20.0), dragon);
+   }
 
-            for (int i = 0; i < 4; i++) {
-               Vec3 v = jitter(dir, random, 0.1463).scale((0.7 + random.nextDouble() * 0.5) * 1.33).add(carry);
-               //#if MC >= 12104
-               level.addParticle(ParticleTypes.FLAME, true, false, mouth.x, mouth.y, mouth.z, v.x, v.y, v.z);
-               //#else
-               level.addParticle(ParticleTypes.FLAME, true, mouth.x, mouth.y, mouth.z, v.x, v.y, v.z);
-               //#endif
-            }
+   /** 2.0: ticks a spat or thrown thing is in the air - the server hits that much later, the client shows the flight */
+   public static int flightTicks(DragonKind.Ability ability, double distance) {
+      return ability == DragonKind.Ability.BOULDER
+         ? Math.max(5, Math.min(26, (int)Math.round(distance / 1.25)))
+         : Math.max(3, Math.min(18, (int)Math.round(distance / 1.7)));
+   }
 
-            if (random.nextInt(3) == 0) {
-               Vec3 p = mouth.add(dir.scale(1.0 + random.nextDouble() * 5.5));
-               level.addParticle(ParticleTypes.LAVA, p.x, p.y, p.z, 0.0, 0.0, 0.0);
-            }
-            break;
-         case FROST_BREATH:
-            stream(level, random, ModParticles.frost(), mouth, dir, carry, 6, 0.09310000000000002, 1.2635, 0.46549999999999997);
-
-            for (int i = 0; i < 3; i++) {
-               Vec3 v = jitter(dir, random, 0.1197).scale((0.8 + random.nextDouble() * 0.4) * 1.33).add(carry);
-               //#if MC >= 12104
-               level.addParticle(ParticleTypes.SNOWFLAKE, true, false, mouth.x, mouth.y, mouth.z, v.x, v.y, v.z);
-               //#else
-               level.addParticle(ParticleTypes.SNOWFLAKE, true, mouth.x, mouth.y, mouth.z, v.x, v.y, v.z);
-               //#endif
-            }
-
-            if (random.nextInt(2) == 0) {
-               Vec3 v = jitter(dir, random, 0.0798).scale(1.33).add(carry);
-               level.addParticle(ParticleTypes.END_ROD, mouth.x, mouth.y, mouth.z, v.x, v.y, v.z);
-            }
-            break;
-         case TIDAL_JET:
-            stream(level, random, ModParticles.tide(), mouth, dir, carry, 8, 0.053200000000000004, 1.3965, 0.399);
-
-            for (int i = 0; i < 3; i++) {
-               Vec3 v = jitter(dir, random, 0.0665).scale((0.9 + random.nextDouble() * 0.4) * 1.33).add(carry);
-               //#if MC >= 12104
-               level.addParticle(ParticleTypes.FISHING, true, false, mouth.x, mouth.y, mouth.z, v.x, v.y, v.z);
-               //#else
-               level.addParticle(ParticleTypes.FISHING, true, mouth.x, mouth.y, mouth.z, v.x, v.y, v.z);
-               //#endif
-            }
-
-            if (random.nextInt(2) == 0) {
-               Vec3 v = jitter(dir, random, 0.10640000000000001).scale(1.064).add(carry);
-               level.addParticle(ParticleTypes.CLOUD, mouth.x, mouth.y, mouth.z, v.x, v.y, v.z);
-            }
-      }
-
-      DragonKind blood = dragon.blood();
-      if (blood != dragon.getKind()) {
-         ParticleOptions accent = accentParticle(blood);
-
-         for (int i = 0; i < 2; i++) {
-            Vec3 v = jitter(dir, random, 0.10640000000000001).scale((0.75 + random.nextDouble() * 0.45) * 1.33).add(carry);
-            Vec3 p = mouth.add(v.scale(random.nextDouble()));
+   /**
+    * 2.0: one effect event for everybody who can see it (client/fx/FxEvent). It travels as a single particle whose
+    * "speed" is the vector that belongs to the event.
+    */
+   private static void fx(ServerLevel level, ModParticles.Style event, Vec3 at, Vec3 vector) {
+      for (ServerPlayer player : level.players()) {
+         if (player.distanceToSqr(at) < 16384.0) {
             //#if MC >= 12104
-            level.addParticle(accent, true, false, p.x, p.y, p.z, v.x, v.y, v.z);
+            level.sendParticles(player, ModParticles.type(event), true, true, at.x, at.y, at.z, 0, vector.x, vector.y, vector.z, 1.0);
             //#else
-            level.addParticle(accent, true, p.x, p.y, p.z, v.x, v.y, v.z);
+            level.sendParticles(player, ModParticles.type(event), true, at.x, at.y, at.z, 0, vector.x, vector.y, vector.z, 1.0);
             //#endif
          }
       }
+   }
+
+   private static void fxHit(ServerLevel level, Vec3 at, DragonKind element) {
+      fx(level, ModParticles.Style.EV_HIT, at, new Vec3(element.ordinal(), 0.0, 0.0));
    }
 
    public static ParticleOptions accentParticle(DragonKind blood) {
@@ -241,13 +240,15 @@ public final class DragonAbilities {
          case THORN -> ModParticles.venom();
          case VOID -> ModParticles.voidWisp();
          case TIDE -> ModParticles.tide();
+         case STONE -> ModParticles.rock();
+         case GALE -> ModParticles.gust();
       };
    }
 
    private static void accentBurst(DragonEntity dragon, ServerLevel level, Vec3 at, int count) {
       DragonKind blood = dragon.blood();
       if (blood != dragon.getKind()) {
-         level.sendParticles(accentParticle(blood), at.x, at.y + 0.4, at.z, count, 1.33, 0.8, 1.33, 0.12);
+         fxHit(level, at.add(0.0, 0.7, 0.0), blood);
          level.sendParticles(DragonEntity.elementParticle(blood), at.x, at.y + 0.4, at.z, count, 1.33, 0.8, 1.33, 0.05);
       }
    }
@@ -292,7 +293,7 @@ public final class DragonAbilities {
                   .orElse(null);
                LivingEntity zapped = next != null ? next : target;
                Vec3 to = zapped.getBoundingBox().getCenter();
-               line(level, ModParticles.spark(), from, to, 0.7, 1, 0.08, 0.0);
+               fx(level, ModParticles.Style.EV_CHAIN, from, to.subtract(from));
                //#if MC >= 12102
                zapped.hurtServer(level, dragon.abilityDamage(DamageTypes.LIGHTNING_BOLT), 3.0F * power);
                //#else
@@ -305,7 +306,7 @@ public final class DragonAbilities {
             case VOID:
                target.addEffect(new MobEffectInstance(MobEffects.WEAKNESS, 100, 0), dragon);
                Vec3 at = target.getBoundingBox().getCenter();
-               level.sendParticles(ParticleTypes.REVERSE_PORTAL, at.x, at.y, at.z, 8, 0.3, 0.4, 0.3, 0.05);
+               fxHit(level, at, DragonKind.VOID);
                break;
             case TIDE:
                target.clearFire();
@@ -325,30 +326,31 @@ public final class DragonAbilities {
                   target.hurt(dragon.abilityDamage(DamageTypes.MOB_ATTACK), 3.0F * power);
                   //#endif
                }
+               break;
+            case STONE:
+               //#if MC >= 12105
+               target.addEffect(new MobEffectInstance(MobEffects.SLOWNESS, 50, 2), dragon);
+               //#else
+               target.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 50, 2), dragon);
+               //#endif
+               //#if MC >= 12102
+               target.hurtServer(level, dragon.abilityDamage(DamageTypes.MOB_ATTACK), 2.0F * power);
+               //#else
+               target.hurt(dragon.abilityDamage(DamageTypes.MOB_ATTACK), 2.0F * power);
+               //#endif
+               Vec3 chest = target.getBoundingBox().getCenter();
+               fxHit(level, chest, DragonKind.STONE);
+               break;
+            case GALE:
+               Vec3 off = target.position().subtract(dragon.position());
+               Vec3 blow = new Vec3(off.x, 0.0, off.z);
+               if (blow.lengthSqr() > 1.0E-4) {
+                  double grip = 1.0 - Math.min(0.8, target.getAttributeValue(Attributes.KNOCKBACK_RESISTANCE));
+                  blow = blow.normalize().scale(0.6 * grip);
+                  target.push(blow.x, 0.32 * grip, blow.z);
+                  DragonEntity.markMoved(target);
+               }
          }
-      }
-   }
-
-   private static void stream(
-      Level level,
-      RandomSource random,
-      ParticleOptions particle,
-      Vec3 mouth,
-      Vec3 dir,
-      Vec3 carry,
-      int count,
-      double spread,
-      double speed,
-      double speedVariation
-   ) {
-      for (int i = 0; i < count; i++) {
-         Vec3 v = jitter(dir, random, spread).scale(speed + random.nextDouble() * speedVariation).add(carry);
-         Vec3 p = mouth.add(v.scale(random.nextDouble()));
-         //#if MC >= 12104
-         level.addParticle(particle, true, false, p.x, p.y, p.z, v.x, v.y, v.z);
-         //#else
-         level.addParticle(particle, true, p.x, p.y, p.z, v.x, v.y, v.z);
-         //#endif
       }
    }
 
@@ -366,6 +368,7 @@ public final class DragonAbilities {
             case FIRE_BREATH -> "ability.fire_breath";
             case FROST_BREATH -> "ability.frost_breath";
             case TIDAL_JET -> "ability.tidal_jet";
+            case GALE_BREATH -> "ability.gale_breath";
             default -> null;
          };
          if (chunk != null) {
@@ -394,6 +397,7 @@ public final class DragonAbilities {
             double beside = offset.subtract(dir.scale(along)).length();
             if (!(beside > 1.2 + target.getBbWidth() * 0.5 + Math.max(0.0, along) * 0.26) && clearPath(dragon, mouth, center)) {
                float power = dragon.abilityPower();
+               fxHit(level, center, dragon.getKind());
                switch (ability) {
                   case FIRE_BREATH:
                      if (!target.fireImmune()) {
@@ -440,6 +444,17 @@ public final class DragonAbilities {
                      double resist = 1.0 - Math.min(0.8, target.getAttributeValue(Attributes.KNOCKBACK_RESISTANCE));
                      target.push(dir.x * 1.1 * resist, 0.3 * resist, dir.z * 1.1 * resist);
                      DragonEntity.markMoved(target);
+                     break;
+                  case GALE_BREATH:
+                     target.clearFire();
+                     //#if MC >= 12102
+                     target.hurtServer(level, dragon.abilityDamage(DamageTypes.MOB_ATTACK), 3.0F * power);
+                     //#else
+                     target.hurt(dragon.abilityDamage(DamageTypes.MOB_ATTACK), 3.0F * power);
+                     //#endif
+                     double hold = 1.0 - Math.min(0.8, target.getAttributeValue(Attributes.KNOCKBACK_RESISTANCE));
+                     target.push(dir.x * 1.7 * hold, (0.55 + Math.max(0.0, dir.y) * 0.6) * hold, dir.z * 1.7 * hold);
+                     DragonEntity.markMoved(target);
                }
 
                infuse(dragon, level, target);
@@ -460,17 +475,23 @@ public final class DragonAbilities {
             BlockPos pos = hit.getBlockPos();
             BlockPos front = pos.relative(hit.getDirection());
             Vec3 at = hit.getLocation();
+            Vec3 flags = new Vec3(hit.getDirection() == Direction.UP ? 1.0 : 0.0, 0.0, 0.0); // marks on the ground only where the breath meets a floor
+            boolean show = random.nextInt(5) < 3;
             switch (ability) {
                case FIRE_BREATH:
-                  level.sendParticles(ParticleTypes.LAVA, at.x, at.y, at.z, 1, 0.2, 0.1, 0.2, 0.0);
-                  level.sendParticles(ParticleTypes.LARGE_SMOKE, at.x, at.y, at.z, 2, 0.3, 0.2, 0.3, 0.01);
+                  if (show) {
+                     fx(level, ModParticles.Style.EV_FIRE_HIT, at, flags);
+                  }
+
                   if (griefing && random.nextInt(3) == 0 && level.getBlockState(front).isAir() && BaseFireBlock.canBePlacedAt(level, front, Direction.UP)) {
                      level.setBlockAndUpdate(front, BaseFireBlock.getState(level, front));
                   }
                   break;
                case FROST_BREATH:
-                  level.sendParticles(ParticleTypes.SNOWFLAKE, at.x, at.y, at.z, 4, 0.4, 0.2, 0.4, 0.02);
-                  level.sendParticles(ParticleTypes.CLOUD, at.x, at.y, at.z, 1, 0.3, 0.1, 0.3, 0.01);
+                  if (show) {
+                     fx(level, ModParticles.Style.EV_FROST_HIT, at, flags);
+                  }
+
                   extinguish(level, front);
                   if (griefing
                      && level.getFluidState(pos).is(FluidTags.WATER)
@@ -485,10 +506,19 @@ public final class DragonAbilities {
                   }
                   break;
                case TIDAL_JET:
-                  level.sendParticles(ParticleTypes.SPLASH, at.x, at.y, at.z, 10, 0.5, 0.2, 0.5, 0.1);
-                  level.sendParticles(ParticleTypes.CLOUD, at.x, at.y, at.z, 1, 0.3, 0.1, 0.3, 0.02);
+                  if (show) {
+                     fx(level, ModParticles.Style.EV_TIDE_HIT, at, flags);
+                  }
+
                   extinguish(level, front);
                   extinguish(level, pos);
+                  break;
+               case GALE_BREATH:
+                  if (show) {
+                     fx(level, ModParticles.Style.EV_GALE_HIT, at, flags);
+                  }
+
+                  extinguish(level, front);
             }
          }
       }
@@ -507,8 +537,7 @@ public final class DragonAbilities {
       double width = dragon.getBbWidth() * 0.6;
       double height = dragon.getBbHeight() * 0.5;
       Vec3 arrived = to.add(0.0, height, 0.0);
-      level.sendParticles(ModParticles.voidWisp(), arrived.x, arrived.y, arrived.z, 90, width, height, width, 0.47);
-      level.sendParticles(ParticleTypes.REVERSE_PORTAL, arrived.x, arrived.y, arrived.z, 200, width, height, width, 0.33);
+      fx(level, ModParticles.Style.EV_VOID_ARRIVE, arrived, Vec3.ZERO);
       sound(level, to, ModSounds.get("ability.void_arrive"), 2.2F, 0.95F + level.getRandom().nextFloat() * 0.1F);
       accentBurst(dragon, level, to, 24);
 
@@ -538,6 +567,7 @@ public final class DragonAbilities {
          case LIGHTNING -> lightning(dragon, level, mouth);
          case VENOM_SPIT -> venom(dragon, level, mouth);
          case VOID_BLINK -> blink(dragon, level);
+         case BOULDER -> boulder(dragon, level, mouth);
          default -> false;
       };
    }
@@ -565,11 +595,7 @@ public final class DragonAbilities {
          level.addFreshEntity(bolt);
       }
 
-      line(level, ModParticles.spark(), mouth, impact, 0.45, 2, 0.14, 0.0);
-      line(level, ParticleTypes.ELECTRIC_SPARK, mouth, impact, 1.1, 2, 0.15, 0.05);
-      level.sendParticles(ModParticles.spark(), impact.x, impact.y + 0.8, impact.z, 20, 1.75, 1.1, 1.75, 0.0);
-      level.sendParticles(ParticleTypes.ELECTRIC_SPARK, impact.x, impact.y + 0.5, impact.z, 70, 1.6, 1.0, 1.6, 0.5);
-      level.sendParticles(ModParticles.spark(), mouth.x, mouth.y, mouth.z, 6, 0.35, 0.35, 0.35, 0.0);
+      fx(level, ModParticles.Style.EV_BOLT_CAST, mouth, impact.subtract(mouth));
       sound(level, mouth, ModSounds.get("ability.lightning"), 3.0F, 0.95F + level.getRandom().nextFloat() * 0.1F);
       accentBurst(dragon, level, impact, 22);
       float power = dragon.abilityPower();
@@ -600,8 +626,7 @@ public final class DragonAbilities {
          }
 
          Vec3 to = next.getBoundingBox().getCenter();
-         line(level, ModParticles.spark(), from, to, 0.8, 1, 0.12, 0.0);
-         line(level, ParticleTypes.ELECTRIC_SPARK, from, to, 0.8, 2, 0.08, 0.03);
+         fx(level, ModParticles.Style.EV_CHAIN, from, to.subtract(from));
          //#if MC >= 12102
          next.hurtServer(level, dragon.abilityDamage(DamageTypes.LIGHTNING_BOLT), 7.0F * power);
          //#else
@@ -615,14 +640,70 @@ public final class DragonAbilities {
       return true;
    }
 
+   private static boolean boulder(DragonEntity dragon, ServerLevel level, Vec3 mouth) {
+      Vec3 impact = impactPoint(dragon, mouth, 48.0);
+      fx(level, ModParticles.Style.EV_BOULDER_CAST, mouth, impact.subtract(mouth));
+      sound(level, mouth, ModSounds.get("ability.boulder"), 2.2F, 0.95F + level.getRandom().nextFloat() * 0.1F);
+      dragon.runLater(flightTicks(DragonKind.Ability.BOULDER, mouth.distanceTo(impact)), () -> boulderImpact(dragon, level, impact));
+      return true;
+   }
+
+   private static void boulderImpact(DragonEntity dragon, ServerLevel level, Vec3 impact) {
+      sound(level, impact, ModSounds.get("ability.boulder_hit"), 2.6F, 0.9F + level.getRandom().nextFloat() * 0.15F);
+      accentBurst(dragon, level, impact, 22);
+      float power = dragon.abilityPower();
+
+      for (LivingEntity target : level.getEntitiesOfClass(LivingEntity.class, new AABB(impact, impact).inflate(3.8), dragon::canAbilityHit)) {
+         //#if MC >= 12102
+         target.hurtServer(level, dragon.abilityDamage(DamageTypes.MOB_ATTACK), 11.0F * power);
+         //#else
+         target.hurt(dragon.abilityDamage(DamageTypes.MOB_ATTACK), 11.0F * power);
+         //#endif
+         //#if MC >= 12105
+         target.addEffect(new MobEffectInstance(MobEffects.SLOWNESS, 70, 2), dragon);
+         //#else
+         target.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 70, 2), dragon);
+         //#endif
+         Vec3 away = target.position().subtract(impact);
+         Vec3 push = new Vec3(away.x, 0.0, away.z);
+         double resist = 1.0 - Math.min(0.8, target.getAttributeValue(Attributes.KNOCKBACK_RESISTANCE));
+         if (push.lengthSqr() > 1.0E-4) {
+            push = push.normalize().scale(0.8 * resist);
+         }
+
+         target.push(push.x, 0.42 * resist, push.z);
+         DragonEntity.markMoved(target);
+         infuse(dragon, level, target);
+      }
+
+      // 2.0: and it breaks what is soft or brittle within two and a half blocks of where it lands (config
+      // "boulderBreaksBlocks"; never with the game rule mobGriefing off; a tamed dragon only when its rider throws it)
+      if (ModConfig.get().boulderBreaksBlocks && griefRule(level) && (dragon.getControllingPassenger() != null || !dragon.isTame())) {
+         BlockPos centre = BlockPos.containing(impact);
+         List<BlockPos> broken = new ArrayList<>();
+
+         for (BlockPos p : BlockPos.betweenClosed(centre.offset(-2, -1, -2), centre.offset(2, 2, 2))) {
+            if (p.distToCenterSqr(impact) <= 6.25 && boulderBreaks(level, p, level.getBlockState(p))) {
+               broken.add(p.immutable());
+            }
+         }
+
+         for (BlockPos p : broken) {
+            level.destroyBlock(p, true, dragon);
+         }
+      }
+
+   }
+
    private static boolean venom(DragonEntity dragon, ServerLevel level, Vec3 mouth) {
       Vec3 impact = impactPoint(dragon, mouth, 53.0);
-      line(level, ModParticles.venom(), mouth, impact, 0.5, 1, 0.08, 0.01);
-      line(level, ParticleTypes.ITEM_SLIME, mouth, impact, 1.2, 1, 0.1, 0.02);
-      level.sendParticles(ModParticles.venom(), impact.x, impact.y + 0.4, impact.z, 36, 1.45, 0.65, 1.45, 0.29);
-      level.sendParticles(ParticleTypes.SNEEZE, impact.x, impact.y + 0.3, impact.z, 28, 1.6, 0.65, 1.6, 0.05);
-      level.sendParticles(ParticleTypes.ITEM_SLIME, impact.x, impact.y + 0.3, impact.z, 40, 1.05, 0.5, 1.05, 0.26);
+      fx(level, ModParticles.Style.EV_VENOM_CAST, mouth, impact.subtract(mouth));
       sound(level, mouth, ModSounds.get("ability.venom_spit"), 2.0F, 0.95F + level.getRandom().nextFloat() * 0.1F);
+      dragon.runLater(flightTicks(DragonKind.Ability.VENOM_SPIT, mouth.distanceTo(impact)), () -> venomImpact(dragon, level, impact));
+      return true;
+   }
+
+   private static void venomImpact(DragonEntity dragon, ServerLevel level, Vec3 impact) {
       sound(level, impact, ModSounds.get("ability.venom_splat"), 1.8F, 0.95F + level.getRandom().nextFloat() * 0.1F);
       accentBurst(dragon, level, impact, 20);
 
@@ -639,7 +720,6 @@ public final class DragonAbilities {
       // 1.2.8: the lingering venom is the dragon's own pool (tickVenomPools) and no vanilla effect cloud any more: that
       // one also poisoned the dragon's owner and the owner's animals and slowed the dragon itself
       dragon.addVenomPool(impact);
-      return true;
    }
 
    /**
@@ -659,9 +739,7 @@ public final class DragonAbilities {
 
          double radius = 4.7 - Math.max(0, age - 8) * 0.016785713;
          if (age % 4 == 0) {
-            int count = (int)(radius * radius * 1.2);
-            level.sendParticles(ModParticles.venom(), pool[0], pool[1] + 0.25, pool[2], count, radius * 0.5, 0.2, radius * 0.5, 0.01);
-            level.sendParticles(ParticleTypes.SNEEZE, pool[0], pool[1] + 0.2, pool[2], Math.max(1, count / 3), radius * 0.5, 0.15, radius * 0.5, 0.005);
+            fx(level, ModParticles.Style.EV_VENOM_POOL, new Vec3(pool[0], pool[1], pool[2]), new Vec3(radius, 0.0, 0.0));
          }
 
          if (age % 20 == 8) {
@@ -721,10 +799,7 @@ public final class DragonAbilities {
       } else {
          double width = dragon.getBbWidth() * 0.6;
          double height = dragon.getBbHeight() * 0.5;
-         level.sendParticles(ModParticles.voidWisp(), centre.x, centre.y, centre.z, 45, width, height, width, 0.12);
-         level.sendParticles(ParticleTypes.PORTAL, centre.x, centre.y, centre.z, 140, width, height, width, 0.6);
-         level.sendParticles(ParticleTypes.WITCH, centre.x, centre.y, centre.z, 25, width, height, width, 0.05);
-         line(level, ModParticles.voidWisp(), centre, to.add(0.0, dragon.getBbHeight() * 0.5, 0.0), 1.2, 2, width * 0.4, 0.02);
+         fx(level, ModParticles.Style.EV_VOID_CAST, centre, to.add(0.0, dragon.getBbHeight() * 0.5, 0.0).subtract(centre));
          sound(level, from, ModSounds.get("ability.void_blink"), 2.0F, 0.95F + level.getRandom().nextFloat() * 0.1F);
          dragon.teleportWithRider(to);
          blinkArrival(dragon, level);

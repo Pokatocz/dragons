@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "pattern": [
+    "LSL",
+    "CLC"
+  ],
+  "key": {
+    "L": "minecraft:leather",
+    "S": "skywyrms:dragon_scale",
+    "C": "minecraft:chest"
+  },
+  "result": {
+    "id": "skywyrms:dragon_saddlebags",
+    "count": 1
+  }
+}

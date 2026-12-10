@@ -44,7 +44,7 @@ public final class HudBar {
          out.append(glyphs((char)(57441 + k) + move(-20), color));
       }
 
-      out.append(glyphs(move(4) + (char)(57360 + kind.ordinal() * 6 + blood.ordinal()) + move(4), 16777215));
+      out.append(glyphs(move(4) + (char)(57360 + kind.ordinal() * 8 + blood.ordinal()) + move(4), 16777215));
       out.append(Component.literal(" "));
       //#if MC >= 12003
       out.append(Component.translatable("ability.skywyrms." + kind.ability().id()).withColor(kind.color()));

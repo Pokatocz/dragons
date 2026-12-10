@@ -86,6 +86,10 @@ def tree(src_root, loader, mc, out_root, extra=()):
                 res = process(lines, env, rel)
                 if not env.get("AUTOTEST") and any("//#autotest-only" in l for l in res[:3]):
                     continue
+                if env["MC"] >= 260400:
+                    # 26.4 has no Mth.clamp: Java's own Math.clamp (since Java 21) gives the same for bounds in order,
+                    # and every call of the mod has its bounds in order (rig3/ and anim/ have no such call)
+                    res = [l.replace("net.minecraft.util.Mth.clamp(", "Math.clamp(").replace("Mth.clamp(", "Math.clamp(") for l in res]
                 q = os.path.join(out_root, rel)
                 os.makedirs(os.path.dirname(q), exist_ok=True)
                 open(q, "w", encoding="utf-8").write("\n".join(res))

@@ -59,6 +59,25 @@ public final class DragonAnimator {
                f.tailWave = 1.5F;
                f.neckSway = 1.2F;
                f.walkBob = 0.9F;
+               break;
+            case "stone":
+               f.flapAmp = 0.5F;
+               f.walkBob = 2.0F;
+               f.walkSwing = 0.3F;
+               f.tailWave = 0.55F;
+               f.neckSway = 0.5F;
+               f.idleRate = 0.65F;
+               f.roarLift = 1.25F;
+               break;
+            case "gale":
+               f.flapAmp = 0.7F;
+               f.tipLag = 1.4F;
+               f.tailWave = 1.45F;
+               f.neckSway = 1.35F;
+               f.walkBob = 0.75F;
+               f.idleRate = 1.15F;
+               f.foldSz = 0.34F;
+               f.tailFlick = 0.6F;
          }
 
          return f;
@@ -90,7 +109,7 @@ public final class DragonAnimator {
       return t * t * (3.0F - 2.0F * t);
    }
 
-   private static float[] frame(float xx, float xy, float xz, float zx, float zy, float zz) {
+   static float[] frame(float xx, float xy, float xz, float zx, float zy, float zz) {
       float l = (float)Math.sqrt(xx * xx + xy * xy + xz * xz);
       xx /= l;
       xy /= l;
@@ -109,7 +128,7 @@ public final class DragonAnimator {
       return new float[]{xx, yx, zx, xy, yy, zy, xz, yz, zz};
    }
 
-   private static float[] mulT(float[] a, float[] b) {
+   static float[] mulT(float[] a, float[] b) {
       float[] r = new float[9];
 
       for (int i = 0; i < 3; i++) {
@@ -121,7 +140,7 @@ public final class DragonAnimator {
       return r;
    }
 
-   private static float[] euler(float[] r) {
+   static float[] euler(float[] r) {
       float ry = (float)(-Math.asin(clamp(r[6], -1.0F, 1.0F)));
       float rx = (float)Math.atan2(r[7], r[8]);
       float rz = (float)Math.atan2(r[3], r[0]);
@@ -139,6 +158,11 @@ public final class DragonAnimator {
    }
 
    public static void animate(Skeleton s, AnimState a) {
+      if (s.has("spine2")) {
+         DragonAnimator2.animate(s, a); // 2.0: the reworked dragons (flexible spine, wings with fingers)
+         return;
+      }
+
       s.reset();
       DragonAnimator.Flavor F = flavor(a.kind);
       float t = a.time;
@@ -146,7 +170,7 @@ public final class DragonAnimator {
       float ground = 1.0F - fly;
       float sit = smooth(0.0F, 1.0F, c01(a.sit)) * ground;
       float stand = ground * (1.0F - sit);
-      float walk = c01(a.walkSpeed) * stand;
+      float walk = c01(a.step) * stand;
       float glide = c01(a.glide) * fly;
       float speed = c01(a.speed);
       float hover = fly * (1.0F - smooth(0.12F, 0.55F, speed)) * (1.0F - c01(a.glide));
@@ -208,28 +232,57 @@ public final class DragonAnimator {
       }
 
       head.rx = head.rx + 0.012F * sin(t * 0.06F + 3.4F);
-      float wp = a.walkPos * 0.6662F;
+      // 2.0: walking is driven by the distance really covered (AnimState.gait / stride), so planted feet stay where they
+      // stand instead of sliding, at any speed and when the dragon only turns on the spot
+      float gp = a.gait - (float) Math.floor(a.gait);
+      float wp = gp * 2.0F * PI;
+      float gaitY = 0.0F;
       if (walk > 0.001F) {
-         walkLeg(s, "leg_fl", wp, walk, F, true);
-         walkLeg(s, "leg_br", wp + 0.25F, walk, F, false);
-         walkLeg(s, "leg_fr", wp + (float) Math.PI, walk, F, true);
-         walkLeg(s, "leg_bl", wp + (float) Math.PI + 0.25F, walk, F, false);
-         bodyY += walk * F.walkBob * 0.42F * cos(2.0F * wp);
-         body.rz = body.rz + walk * F.walkBob * 0.028F * sin(wp);
-         body.ry = body.ry + walk * 0.03F * sin(wp + 0.6F);
-         body.rx = body.rx + walk * 0.012F * cos(2.0F * wp + 0.5F);
+         float run = c01(a.run);
+         float trot = smooth(0.1F, 0.6F, run);
+         float lower = Math.max(0.0F, a.low) * stand;
+         float duty = lerp(0.66F, 0.36F, run);
+         float reach = legReach(s, lower);
+         float stride = a.stride;
+         if (Math.abs(stride) * duty > reach) {
+            duty = Math.max(0.22F, reach / Math.abs(stride));
+         }
+
+         float travel = clamp(stride * duty, -reach, reach);
+         float bob = F.walkBob * (0.5F + 0.7F * run);
+         gaitY = lower + walk * bob * cos(2.0F * (wp - duty * PI));
+         float liftH = (2.4F + 2.8F * run + 0.05F * Math.abs(travel)) * (0.8F + 0.2F * F.walkBob);
+         float pBL = 0.0F;
+         float pFL = lerp(0.25F, 0.5F, trot);
+         float pBR = 0.5F;
+         float pFR = lerp(0.75F, 1.0F, trot);
+         float dir = clamp(stride / 20.0F, -1.0F, 1.0F);
+         float sway = walk * dir * (0.055F - 0.02F * run);
+         float shoulder = cos(wp - pFL * 2.0F * PI - 0.5F);
+         float tilt = walk * (0.014F * cos(2.0F * wp + 0.5F) + 0.03F * run);
+         float lean = walk * F.walkBob * 0.028F * sin(wp - pFL * 2.0F * PI);
+         body.ry = body.ry + sway * shoulder;
+         body.rz = body.rz + lean;
+         body.rx = body.rx + tilt;
+         // the hips move with the tilt and the lean of the body - every leg makes up for it so its foot stays on the ground
+         stepLeg(s, "leg_bl", false, gp - pBL, duty, travel, liftH, walk, gaitY + hipDrop(s, "leg_bl", tilt, lean));
+         stepLeg(s, "leg_fl", true, gp - pFL, duty, travel, liftH * 1.1F, walk, gaitY + hipDrop(s, "leg_fl", tilt, lean));
+         stepLeg(s, "leg_br", false, gp - pBR, duty, travel, liftH, walk, gaitY + hipDrop(s, "leg_br", tilt, lean));
+         stepLeg(s, "leg_fr", true, gp - pFR, duty, travel, liftH * 1.1F, walk, gaitY + hipDrop(s, "leg_fr", tilt, lean));
 
          for (int ix = 0; ix < 6; ix++) {
-            tail[ix].ry = tail[ix].ry + -walk * (0.035F + 0.012F * ix) * sin(wp - 0.5F * ix - 0.4F);
+            tail[ix].ry = tail[ix].ry + -walk * dir * (0.05F + 0.02F * ix) * (1.0F - 0.3F * run) * cos(wp - pFL * 2.0F * PI - 0.5F * ix - 0.9F);
+            tail[ix].rx = tail[ix].rx + walk * (0.012F + 0.006F * run) * (1 + ix) * cos(2.0F * wp - 0.45F * ix) - walk * run * 0.012F;
          }
 
          for (int ix = 0; ix < 4; ix++) {
-            neck[ix].ry = neck[ix].ry + walk * 0.022F * sin(wp + 0.35F * ix);
+            neck[ix].ry = neck[ix].ry - sway * 0.27F * cos(wp - pFL * 2.0F * PI - 0.5F + 0.3F * ix);
          }
 
-         neck[1].rx = neck[1].rx + walk * 0.03F * cos(2.0F * wp + 0.4F);
-         neck[3].rx = neck[3].rx + -walk * 0.03F * cos(2.0F * wp + 0.4F);
-         head.rx = head.rx + walk * 0.02F * cos(2.0F * wp + 1.0F);
+         neck[0].rx = neck[0].rx + walk * 0.05F * run;
+         neck[1].rx = neck[1].rx + walk * (0.03F + 0.02F * run) * cos(2.0F * wp + 0.4F);
+         neck[3].rx = neck[3].rx + -walk * (0.03F + 0.02F * run) * cos(2.0F * wp + 0.4F) - walk * 0.05F * run;
+         head.rx = head.rx + walk * 0.02F * cos(2.0F * wp + 1.0F) - walk * 0.03F * run;
       }
 
       float f = a.flapPhase;
@@ -342,7 +395,7 @@ public final class DragonAnimator {
          idleAction(a.idle, idleT, idleW, t, root, body, head, jaw, neck, tail, wingIdle);
       }
 
-      float dip = seatDip(a);
+      float dip = bodyDip(a);
       float plantW = (1.0F - sit) * Math.max(ground * (1.0F - leap), landOn);
       if (plantW > 0.001F && (Math.abs(dip) > 0.001F || Math.abs(root.rx) > 0.001F)) {
          plantLegs(s, dip, root.rx, plantW);
@@ -434,26 +487,92 @@ public final class DragonAnimator {
       float unfold = Math.max(fly, Math.max(0.3F * roar * F.roarLift, 0.14F * hurt) * (1.0F - 0.5F * sit));
       unfold = Math.max(unfold, Math.max(0.8F * lift, wingIdle[0]));
       wings(s, a, F, unfold, fly, glide, hover, dive, stoop, climb, br, sit, lockW, lockS, flare);
+      if (walk > 0.001F && fly < 0.5F) {
+         // 2.0: the folded wings bounce with every step
+         float bounce = walk * (1.0F - 2.0F * fly) * 0.05F * F.walkBob;
+         Bone wingL = s.get("wing_l");
+         Bone wingR = s.get("wing_r");
+         wingL.rz = wingL.rz + bounce * cos(2.0F * wp + 1.1F);
+         wingR.rz = wingR.rz - bounce * cos(2.0F * wp + 1.1F);
+         wingL.rx = wingL.rx + bounce * 0.6F * sin(2.0F * wp + 0.4F);
+         wingR.rx = wingR.rx + bounce * 0.6F * sin(2.0F * wp + 0.4F);
+      }
       float lim = 1.4F;
       body.x = body.x + clamp(bodyX, -lim, lim);
-      body.y = body.y + ((sit > 0.001F ? bodyY : clamp(bodyY, -lim, lim)) + dip);
+      body.y = body.y + ((sit > 0.001F ? bodyY : clamp(bodyY, -lim, lim)) + dip + gaitY);
       s.get("saddle").visible = a.saddled;
    }
 
-   private static void walkLeg(Skeleton s, String name, float ph, float walk, DragonAnimator.Flavor F, boolean front) {
-      Bone thigh = s.get(name);
-      Bone shin = s.get(name + "_shin");
-      Bone foot = s.get(name + "_foot");
-      float sw = -cos(ph);
-      float lift = Math.max(0.0F, -sin(ph));
-      lift = lift * lift * (3.0F - 2.0F * lift);
-      float A = F.walkSwing * walk;
-      float dThigh = A * sw - (front ? 0.22F : 0.12F) * lift * walk;
-      float dShin = (front ? -0.55F : 0.6F) * lift * walk;
-      dShin += (front ? 0.1F : -0.12F) * A * sin(ph + 0.6F);
-      thigh.rx += dThigh;
-      shin.rx += dShin;
-      foot.rx += -(dThigh + dShin) * 0.85F + 0.4F * lift * walk;
+   private static float hipDrop(Skeleton s, String name, float tilt, float lean) {
+      Bone t = s.get(name);
+      return -t.z0 * tilt + t.x0 * lean;
+   }
+
+   /** 2.0: how far a planted foot can travel under the body (model px) before the shortest leg is stretched out. */
+   private static float legReach(Skeleton s, float lower) {
+      float reach = 40.0F;
+
+      for (int k = 0; k < 4; k++) {
+         String name = (k < 2 ? "leg_f" : "leg_b") + (k % 2 == 0 ? "l" : "r");
+         Bone t = s.get(name);
+         Bone sh = s.get(name + "_shin");
+         float l1 = sh.y0;
+         float l2 = s.get(name + "_foot").y0;
+         if (l1 > 0.0F && l2 > 0.0F) {
+            float ay = l1 * cos(t.rx) + l2 * cos(t.rx + sh.rx) - lower;
+            float r = l1 + l2 - 0.8F;
+            reach = Math.min(reach, 2.0F * (float) Math.sqrt(Math.max(1.0F, r * r - ay * ay)) * 0.9F);
+         }
+      }
+
+      return reach;
+   }
+
+   /**
+    * 2.0: one leg of the walk cycle. u = place in the cycle (any number, only the fraction counts). While u is below duty the
+    * foot is planted and moves back under the body by exactly the distance the dragon covers; for the rest of the cycle it
+    * lifts and swings forward. The joints are solved from the foot position (two-bone IK), so the knee bends by itself.
+    */
+   private static void stepLeg(Skeleton s, String name, boolean front, float u, float duty, float travel, float liftH, float w, float bodyDown) {
+      Bone t = s.get(name);
+      Bone sh = s.get(name + "_shin");
+      Bone ft = s.get(name + "_foot");
+      float l1 = sh.y0;
+      float l2 = ft.y0;
+      if (!(l1 <= 0.0F) && !(l2 <= 0.0F)) {
+         u -= (float) Math.floor(u);
+         float off;
+         float lift = 0.0F;
+         float toe = 0.0F;
+         if (u < duty) {
+            off = travel * (u / duty - 0.5F);
+         } else {
+            float v = (u - duty) / (1.0F - duty);
+            float m = Math.min(1.0F, (1.0F - duty) / duty);
+            float v2 = v * v;
+            float v3 = v2 * v;
+            off = travel * ((2.0F * v3 - 3.0F * v2 + 1.0F) * 0.5F + (v3 - 2.0F * v2 + v) * m + (-2.0F * v3 + 3.0F * v2) * -0.5F + (v3 - v2) * m);
+            float arc = sin(PI * v);
+            lift = liftH * arc * (0.55F + 0.45F * arc);
+            toe = arc * lerp(0.55F, -0.3F, v) * clamp(travel / 10.0F, -1.0F, 1.0F);
+         }
+
+         float a1 = t.rx;
+         float a2 = t.rx + sh.rx;
+         float vy = l1 * cos(a1) + l2 * cos(a2) - lift * w - bodyDown;
+         float vz = l1 * sin(a1) + l2 * sin(a2) + off * w;
+         float r = (float) Math.sqrt(vy * vy + vz * vz);
+         r = clamp(r, Math.abs(l1 - l2) + 0.5F, l1 + l2 - 0.3F);
+         float sgn = front ? -1.0F : 1.0F;
+         float knee = (float) Math.acos(clamp((l1 * l1 + l2 * l2 - r * r) / (2.0F * l1 * l2), -1.0F, 1.0F));
+         float alpha = (float) Math.acos(clamp((l1 * l1 + r * r - l2 * l2) / (2.0F * l1 * r), -1.0F, 1.0F));
+         float n1 = (float) Math.atan2(vz, vy) - sgn * alpha;
+         float n2 = sgn * (PI - knee);
+         float footAbs = t.rx + sh.rx + ft.rx;
+         t.rx = n1;
+         sh.rx = n2;
+         ft.rx = footAbs - n1 - n2 + toe * w;
+      }
    }
 
    private static void flightLegs(Skeleton s, float fly, float hover, float flare, float leap) {
@@ -538,7 +657,7 @@ public final class DragonAnimator {
       }
    }
 
-   private static float landCurve(AnimState a) {
+   static float landCurve(AnimState a) {
       if (a.land <= 0.0F) {
          return 0.0F;
       } else {
@@ -549,7 +668,12 @@ public final class DragonAnimator {
       }
    }
 
+   /** How far the saddle sinks: crouching before a take-off, the dip of a landing and (2.0) the bent legs of a walk. */
    public static float seatDip(AnimState a) {
+      return bodyDip(a) + Math.max(0.0F, a.low) * (1.0F - c01(a.fly));
+   }
+
+   static float bodyDip(AnimState a) {
       return 4.0F * smooth(0.0F, 1.0F, c01(a.crouch)) * (1.0F - c01(a.fly)) + 4.5F * landCurve(a);
    }
 
@@ -682,7 +806,7 @@ public final class DragonAnimator {
       }
    }
 
-   private static float[] rotZYX(float rx, float ry, float rz) {
+   static float[] rotZYX(float rx, float ry, float rz) {
       float cx = cos(rx);
       float sx = sin(rx);
       float cy = cos(ry);
@@ -694,7 +818,7 @@ public final class DragonAnimator {
       };
    }
 
-   private static float[] mul(float[] a, float[] b) {
+   static float[] mul(float[] a, float[] b) {
       float[] r = new float[9];
 
       for (int i = 0; i < 3; i++) {
@@ -741,7 +865,7 @@ public final class DragonAnimator {
       return new float[]{w, x, y, z};
    }
 
-   private static float[] slerp(float[] ma, float[] mb, float t) {
+   static float[] slerp(float[] ma, float[] mb, float t) {
       if (t <= 0.0F) {
          return ma;
       } else if (t >= 1.0F) {
@@ -817,13 +941,20 @@ public final class DragonAnimator {
       float upfold = (float)Math.pow(Math.max(0.0F, cf), 1.5) * k;
       float gl = c01(a.glide);
       float sfe = sf >= 0.0F ? sf : sf * lerp(0.25F, 1.0F, smooth(0.7F, 1.0F, fly)) * (1.0F - 0.45F * flare);
-      float aRz = -(0.1F + amp * sfe + 0.1F * gl - 0.14F * dive + 0.1F * stoop);
-      float aRy = -(0.26F + 0.18F * upfold + 0.2F * dive + 0.3F * stoop) + hover * 0.2F * -cf * flapW + 0.3F * flare;
-      float aRx = 0.24F * -cf * k + 0.06F * climb - 0.06F * dive - 0.1F * flare;
-      float fRz = -(F.tipLag * amp * 0.42F * -(cf * 0.9689F + sf * 0.2474F) - 0.1F * gl - 0.04F * dive);
-      float fRy = 0.42F + 0.4F * upfold - 0.5F * dive - 0.2F * stoop - 0.12F * flare;
+      // 2.0: the arm (the part next to the body) no longer swings far below the back or far backwards - its membrane
+      // used to cut through the body, the haunches and the tail. The forearm and the hand carry the lower half of the
+      // beat and the tuck of a dive instead, so the wing bends along its length like a whip.
+      float up = Math.max(0.0F, sfe);
+      float down = Math.max(0.0F, -sfe);
+      float rest = (1.0F - F.armDown) * amp * down;
+      float aRz = -(0.1F + amp * (up - F.armDown * down) + 0.1F * gl - 0.1F * dive + 0.06F * stoop);
+      float aRy = -(F.armSweep + 0.06F * upfold + 0.07F * dive + 0.1F * stoop) + hover * 0.1F * -cf * flapW + 0.1F * flare;
+      float aRx = 0.09F * -cf * k + 0.04F * climb - 0.04F * dive - 0.06F * flare;
+      float fRz = -(F.tipLag * amp * 0.42F * -(cf * 0.9689F + sf * 0.2474F) - 0.1F * gl - 0.04F * dive) + 0.72F * rest;
+      float fRy = 0.42F - (0.26F - F.armSweep) + 0.28F * upfold - 0.63F * dive - 0.4F * stoop + 0.08F * flare + hover * 0.1F * -cf * flapW;
+      float fRx = 0.13F * -cf * k + 0.02F * climb - 0.02F * dive - 0.04F * flare;
       float flutter = 0.028F * sin(a.time * 1.1F) * gl + 0.012F * sin(a.time * 0.37F) * gl;
-      float hRz = -(F.tipLag * amp * 0.52F * -(cf * 0.7648F + sf * 0.6442F) - 0.08F * gl + flutter);
+      float hRz = -(F.tipLag * amp * 0.52F * -(cf * 0.7648F + sf * 0.6442F) - 0.08F * gl + flutter) + 0.4F * rest;
       float hRy = -(0.2F + 0.2F * upfold + 0.45F * dive - 0.15F * stoop);
       float hRx = 0.1F * -(cf * 0.8776F + sf * 0.4794F) * k;
       float szFly = 1.0F - 0.14F * upfold - 0.22F * dive - 0.25F * stoop;
@@ -835,7 +966,7 @@ public final class DragonAnimator {
       float szH;
       if (unfold >= 0.9999F) {
          eA = new float[]{aRx, aRy, aRz};
-         eF = new float[]{0.0F, fRy, fRz};
+         eF = new float[]{fRx, fRy, fRz};
          eH = new float[]{hRx, hRy, hRz};
          szH = szFly;
          szF = szFly;
@@ -848,7 +979,7 @@ public final class DragonAnimator {
          float[] k1f = frame(0.5F, -0.84F, -0.2F, 0.0F, 0.3F, 1.0F);
          float[] k1h = frame(0.78F, -0.56F, 0.28F, 0.0F, 0.25F, 1.0F);
          float[] k2a = rotZYX(aRx, aRy, aRz);
-         float[] k2f = mul(k2a, rotZYX(0.0F, fRy, fRz));
+         float[] k2f = mul(k2a, rotZYX(fRx, fRy, fRz));
          float[] k2h = mul(k2f, rotZYX(hRx, hRy, hRz));
          float p = unfold * 2.0F;
          float[] A;
@@ -919,5 +1050,7 @@ public final class DragonAnimator {
       float foldSz = 0.35F;
       float tailFlick = 0.0F;
       float roarLift = 1.0F;
+      float armDown = 0.3F; // 2.0: how much of the lower half of a wing beat the arm itself makes (the rest bends at the elbow)
+      float armSweep = 0.08F; // 2.0: how far back the arm points in flight
    }
 }

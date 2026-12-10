@@ -54,6 +54,27 @@ public final class ClientHooks {
          while (ModKeys.ABILITY.consumeClick()) {
          }
 
+         while (ModKeys.RECORD.consumeClick()) {
+            // 2.0: the last minute of every dragon near me, as the animation saw it - for the lab, when something looked wrong
+            String name = "skywyrms-recordings/" + java.time.LocalDateTime.now().format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss"));
+            Component told;
+            try {
+               int saved = com.pokato.skywyrms.anim.AnimRecord.dump(new java.io.File(minecraft.gameDirectory, name));
+               told = saved == 0 ? Component.translatable("message.skywyrms.recording_none") : Component.translatable("message.skywyrms.recording_saved", saved, name);
+            } catch (java.io.IOException e) {
+               told = Component.translatable("message.skywyrms.recording_failed", String.valueOf(e.getMessage()));
+            }
+            //#if MC < 260100
+            player.displayClientMessage(told, false);
+            //#else
+            player.sendSystemMessage(told);
+            //#endif
+         }
+
+         while (ModKeys.BAGS.consumeClick()) {
+            Platform.get().sendToServer(new AbilityPayload((byte)2)); // 2.0: open the saddlebags of the dragon I ride or look at
+         }
+
          if (dragon == null) {
             ridingTicks = 0;
          } else {

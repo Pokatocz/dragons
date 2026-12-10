@@ -58,6 +58,7 @@ public final class GeoData {
          JsonObject p = element.getAsJsonObject();
          GeoData.Part part = new GeoData.Part();
          part.name = p.get("name").getAsString();
+         part.gear = part.name.startsWith("gear_bag") ? 2 : (part.name.startsWith("gear_") ? 1 : 0);
          part.parent = p.get("parent").isJsonNull() ? null : p.get("parent").getAsString();
          float[] pivot = floats(p.getAsJsonArray("pivot"));
          part.px = pivot[0];
@@ -67,6 +68,12 @@ public final class GeoData {
          part.rx = (float)Math.toRadians(rot[0]);
          part.ry = (float)Math.toRadians(rot[1]);
          part.rz = (float)Math.toRadians(rot[2]);
+         if (p.has("scale")) {
+            float[] sc = floats(p.getAsJsonArray("scale"));
+            part.sx = sc[0];
+            part.sy = sc[1];
+            part.sz = sc[2];
+         }
 
          for (JsonElement ce : p.getAsJsonArray("cubes")) {
             JsonObject c = ce.getAsJsonObject();
@@ -163,6 +170,11 @@ public final class GeoData {
       public float rx;
       public float ry;
       public float rz;
+      public float sx = 1.0F;
+      public float sy = 1.0F;
+      public float sz = 1.0F;
+      /** 2.0: 0 = part of the dragon, 1 = armor plate, 2 = saddlebags (drawn by the gear layer with its own texture) */
+      public int gear;
       public final List<GeoData.Cube> cubes = new ArrayList<>();
    }
 }

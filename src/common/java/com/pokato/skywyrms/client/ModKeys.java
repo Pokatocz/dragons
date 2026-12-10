@@ -21,6 +21,9 @@ public final class ModKeys {
    //#endif
    public static final KeyMapping ABILITY = key("key.skywyrms.ability", "key.keyboard.r");
    public static final KeyMapping DESCEND = key("key.skywyrms.descend", "key.keyboard.x");
+   public static final KeyMapping BAGS = key("key.skywyrms.bags", "key.keyboard.b");
+   /** 2.0: saves the last minute of every dragon near the player for the animation lab (AnimRecord) */
+   public static final KeyMapping RECORD = key("key.skywyrms.record", "key.keyboard.f8");
 
    private ModKeys() {
    }
@@ -37,5 +40,7 @@ public final class ModKeys {
    public static void register(Consumer<KeyMapping> registrar) {
       registrar.accept(ABILITY);
       registrar.accept(DESCEND);
+      registrar.accept(BAGS);
+      registrar.accept(RECORD);
    }
 }

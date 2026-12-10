@@ -63,7 +63,7 @@ public class DragonGlowLayer extends EyesLayer<DragonRenderState, DragonModel> {
       float netHeadYaw,
       float headPitch
    ) {
-      if (DragonRenderer.seeThrough(entity)) {
+      if (DragonRenderer.seeThrough(entity) || !com.pokato.skywyrms.config.ModConfig.get().dragonGlow) {
          return;
       }
       this.current = entity.blood();
@@ -74,7 +74,7 @@ public class DragonGlowLayer extends EyesLayer<DragonRenderState, DragonModel> {
    public void render(PoseStack poseStack, MultiBufferSource buffer, int light, DragonRenderState state, float yRot, float xRot) {
    //#endif
       //#if MC >= 12102
-      if (state.seeThrough) {
+      if (state.seeThrough || !com.pokato.skywyrms.config.ModConfig.get().dragonGlow) {
          return;
       }
       this.current = state.blood;

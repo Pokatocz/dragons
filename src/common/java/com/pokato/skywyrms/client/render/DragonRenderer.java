@@ -26,6 +26,9 @@ public class DragonRenderer extends MobRenderer<DragonEntity, DragonRenderState,
 public class DragonRenderer extends MobRenderer<DragonEntity, DragonModel> {
 //#endif
    private final DragonKind kind;
+   private final DragonModel gearModel;
+   /** 2.0: this kind has a rig 3 model (DragonRig3Layer draws it) */
+   private boolean rig3;
    //#if MC < 12111
    private final ResourceLocation[] textures = new ResourceLocation[DragonKind.values().length];
    //#else
@@ -40,7 +43,16 @@ public class DragonRenderer extends MobRenderer<DragonEntity, DragonModel> {
          this.textures[blood.ordinal()] = texture(kind, blood, false);
       }
 
+      this.gearModel = new DragonModel(context.bakeLayer(ModModelLayers.dragon(kind)), kind.geo(), true);
+      com.pokato.skywyrms.rig3.Rig3Data rig3 = com.pokato.skywyrms.rig3.Rig3Data.get(kind.id());
+      if (rig3 != null) {
+         // 2.0: a reworked dragon draws itself in its own layer; the old model, its glow and its gear are not drawn
+         this.rig3 = true;
+         this.addLayer(new DragonRig3Layer(this, kind, rig3));
+         return;
+      }
       this.addLayer(new DragonGlowLayer(this, kind));
+      this.addLayer(new DragonGearLayer(this, this.gearModel, kind));
    }
 
    //#if MC < 12111
@@ -80,7 +92,10 @@ public class DragonRenderer extends MobRenderer<DragonEntity, DragonModel> {
       state.kind = this.kind;
       state.blood = entity.blood();
       state.seeThrough = seeThrough(entity);
-      entity.anim.fill(state.anim, entity, partialTick);
+      state.armorTier = entity.armorTier();
+      state.bags = entity.hasBags();
+      state.entityId = entity.getId();
+      entity.anim.fill(state.anim, entity.animSource, partialTick);
    }
 
    protected boolean isBodyVisible(DragonRenderState state) {
@@ -92,7 +107,29 @@ public class DragonRenderer extends MobRenderer<DragonEntity, DragonModel> {
       state.kind = this.kind;
       state.blood = entity.blood();
       state.seeThrough = seeThrough(entity);
-      entity.anim.fill(state.anim, entity, partialTick);
+      state.armorTier = entity.armorTier();
+      state.bags = entity.hasBags();
+      DragonRenderState gearState = this.gearModel.state;
+      gearState.kind = state.kind;
+      gearState.blood = state.blood;
+      gearState.seeThrough = state.seeThrough;
+      gearState.armorTier = state.armorTier;
+      gearState.bags = state.bags;
+      // (what the rig 3 layer reads; the game's own render state has these since 1.21.2)
+      state.entityId = entity.getId();
+      state.x = net.minecraft.util.Mth.lerp(partialTick, entity.xOld, entity.getX());
+      state.y = net.minecraft.util.Mth.lerp(partialTick, entity.yOld, entity.getY());
+      state.z = net.minecraft.util.Mth.lerp(partialTick, entity.zOld, entity.getZ());
+      state.bodyRot = net.minecraft.util.Mth.rotLerp(partialTick, entity.yBodyRotO, entity.yBodyRot);
+      state.ageInTicks = entity.tickCount + partialTick;
+      //#if MC >= 12005
+      state.ageScale = entity.getAgeScale();
+      //#else
+      state.ageScale = entity.getScale();
+      //#endif
+      state.isInvisible = entity.isInvisible();
+      entity.anim.fill(state.anim, entity.animSource, partialTick);
+      entity.anim.fill(gearState.anim, entity.animSource, partialTick);
       super.render(entity, yaw, partialTick, poseStack, buffer, light);
    }
 
@@ -105,13 +142,25 @@ public class DragonRenderer extends MobRenderer<DragonEntity, DragonModel> {
    public Identifier getTextureLocation(DragonRenderState state) {
       return this.textures[state.blood.ordinal()];
    }
+
+   protected net.minecraft.client.renderer.rendertype.RenderType getRenderType(DragonRenderState state, boolean visible, boolean translucent, boolean glowing) {
+      return this.rig3 ? null : super.getRenderType(state, visible, translucent, glowing);
+   }
    //#elif MC >= 12102
    public ResourceLocation getTextureLocation(DragonRenderState state) {
       return this.textures[state.blood.ordinal()];
    }
+
+   protected net.minecraft.client.renderer.RenderType getRenderType(DragonRenderState state, boolean visible, boolean translucent, boolean glowing) {
+      return this.rig3 ? null : super.getRenderType(state, visible, translucent, glowing);
+   }
    //#else
    public ResourceLocation getTextureLocation(DragonEntity entity) {
       return this.textures[entity.blood().ordinal()];
+   }
+
+   protected net.minecraft.client.renderer.RenderType getRenderType(DragonEntity entity, boolean visible, boolean translucent, boolean glowing) {
+      return this.rig3 ? null : super.getRenderType(entity, visible, translucent, glowing);
    }
    //#endif
 

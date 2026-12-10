@@ -12,6 +12,7 @@
     "main": ["com.pokato.skywyrms.fabric.SkywyrmsFabric"],
     "client": ["com.pokato.skywyrms.fabric.SkywyrmsFabricClient"]
   },
+  "mixins": ["skywyrms.mixins.json"],
   "depends": {
     "fabricloader": ">=0.17.3",
     "minecraft": "1.21.11",

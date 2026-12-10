@@ -12,6 +12,16 @@ public final class AnimState {
    public float time;
    public float walkPos;
    public float walkSpeed;
+   /** 2.0: place in the walk cycle, counted in whole cycles (one cycle = every leg steps once). */
+   public float gait;
+   /** 2.0: model px the body covers in one walk cycle; negative when the dragon walks backwards. */
+   public float stride = 30.0F;
+   /** 2.0: 0 = standing still, 1 = stepping. */
+   public float step;
+   /** 2.0: 0 = walk, 1 = full run. */
+   public float run;
+   /** 2.0: how many model px lower the body rides while walking (bent legs). */
+   public float low;
    public float fly;
    public float flapPhase;
    public float glide;
@@ -33,10 +43,19 @@ public final class AnimState {
    public float leap;
    public float flare;
    public float land;
+   /**
+    * 2.0 rig 3: the part of the landing clip the dragon was at when it touched down (the clip then runs from there to its
+    * end). 0.5 - the frame in which the ground arrives - after a whole flare, and after next to none.
+    */
+   public float landFrom = 0.5F;
    public float landPow;
+   /** 2.0 rig 3: seconds into the take-off clip, -1 when the dragon is not taking off */
+   public float takeoff = -1.0F;
    public int idle;
    public float idleT;
    public float idleW;
+   /** 2.0 rig 3: 1 while the eyes are closed in a blink */
+   public float blink;
    public boolean saddled;
    public String kind = "fire";
 
@@ -45,6 +64,11 @@ public final class AnimState {
       c.time = this.time;
       c.walkPos = this.walkPos;
       c.walkSpeed = this.walkSpeed;
+      c.gait = this.gait;
+      c.stride = this.stride;
+      c.step = this.step;
+      c.run = this.run;
+      c.low = this.low;
       c.fly = this.fly;
       c.flapPhase = this.flapPhase;
       c.glide = this.glide;
@@ -69,9 +93,11 @@ public final class AnimState {
       c.flare = this.flare;
       c.land = this.land;
       c.landPow = this.landPow;
+      c.takeoff = this.takeoff;
       c.idle = this.idle;
       c.idleT = this.idleT;
       c.idleW = this.idleW;
+      c.blink = this.blink;
       return c;
    }
 }

@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "skywyrms:item/stone_wyrm_spawn_egg"
+  }
+}

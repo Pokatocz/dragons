@@ -54,6 +54,9 @@ public final class ModSounds {
          "ability.venom_splat",
          "ability.void_blink",
          "ability.void_arrive",
+         "ability.boulder",
+         "ability.boulder_hit",
+         "ability.gale_breath",
          "egg.crack",
          "egg.hatch"
       );

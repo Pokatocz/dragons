@@ -1,0 +1,10 @@
+{
+  "type": "minecraft:smithing_transform",
+  "template": "minecraft:netherite_upgrade_smithing_template",
+  "base": "skywyrms:diamond_dragon_armor",
+  "addition": "minecraft:netherite_ingot",
+  "result": {
+    "id": "skywyrms:netherite_dragon_armor",
+    "count": 1
+  }
+}

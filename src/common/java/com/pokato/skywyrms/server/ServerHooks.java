@@ -14,6 +14,11 @@ public final class ServerHooks {
    }
 
    public static void onAbility(ServerPlayer player, AbilityPayload payload) {
+      if (payload.ability() == 2) {
+         DragonEntity.openBagsFor(player);
+         return;
+      }
+
       //#if MC >= 12102
       if (player.getVehicle() instanceof DragonEntity dragon) {
          dragon.onAbilityKey(player, payload.ability() != 0);

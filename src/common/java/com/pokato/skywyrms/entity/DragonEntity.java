@@ -1,5 +1,6 @@
 package com.pokato.skywyrms.entity;
 
+import com.pokato.skywyrms.anim.AnimSource;
 import com.pokato.skywyrms.config.ModConfig;
 
 import com.pokato.skywyrms.ability.DragonAbilities;
@@ -98,7 +99,11 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.ServerLevelAccessor;
 import net.minecraft.world.level.ClipContext.Block;
 import net.minecraft.world.level.ClipContext.Fluid;
+//#if MC >= 260400
+import net.minecraft.world.level.block.sounds.BlockSoundSet;
+//#else
 import net.minecraft.world.level.block.SoundType;
+//#endif
 import net.minecraft.world.level.block.state.BlockState;
 //#if MC >= 12106
 import net.minecraft.world.level.storage.ValueInput;
@@ -130,6 +135,13 @@ public class DragonEntity extends TamableAnimal {
    private static final EntityDataAccessor<Integer> DATA_ENERGY = SynchedEntityData.defineId(DragonEntity.class, EntityDataSerializers.INT);
    private static final EntityDataAccessor<Integer> DATA_BLOOD = SynchedEntityData.defineId(DragonEntity.class, EntityDataSerializers.INT);
    private static final EntityDataAccessor<Float> DATA_GROWTH = SynchedEntityData.defineId(DragonEntity.class, EntityDataSerializers.FLOAT);
+   /** 2.0: bits 0-2 = armor tier (0 none, 1 iron, 2 golden, 3 diamond, 4 netherite), bit 3 = saddlebags */
+   private static final EntityDataAccessor<Integer> DATA_GEAR = SynchedEntityData.defineId(DragonEntity.class, EntityDataSerializers.INT);
+   private final net.minecraft.world.SimpleContainer bags = new net.minecraft.world.SimpleContainer(27) {
+      public boolean stillValid(Player player) {
+         return DragonEntity.this.isAlive() && DragonEntity.this.hasBags() && player.distanceToSqr(DragonEntity.this) < 144.0;
+      }
+   };
    public static volatile boolean descendKeyDown;
    public static volatile boolean sprintKeyDown;
    public static volatile boolean ascendKeyDown;
@@ -142,6 +154,8 @@ public class DragonEntity extends TamableAnimal {
    private static final float DIVE_FULL_PITCH = 70.0F;
    private final DragonKind kind;
    public final DragonAnim anim = new DragonAnim();
+   /** what DragonAnim asks about this dragon (it does not know the game) */
+   public final AnimSource animSource = new EntityAnimSource(this);
    private DragonRig rig;
    private float energy = 100.0F;
    private int regenDelay;
@@ -154,9 +168,15 @@ public class DragonEntity extends TamableAnimal {
    private int airTicks;
    private int flyTicks;
    private boolean hostile; // 1.2.9: some natural spawns attack players (config hostileChance)
+   /** 2.0: the spot this dragon is about to land on while following - the others pick a different one. */
+   public Vec3 landingClaim;
+   private int spaceTicks;
+   private java.util.List<DragonEntity> spaceNear = java.util.Collections.emptyList();
    private boolean wandering; // 1.3.0: third sneak-click mode, roams around wanderHome instead of following
    private BlockPos wanderHome = BlockPos.ZERO;
    private final java.util.List<double[]> venomPools = new java.util.ArrayList<>();
+   private final java.util.List<Runnable> delayedActions = new java.util.ArrayList<>();
+   private final java.util.List<Integer> delayedTicks = new java.util.ArrayList<>();
    private int takeoffTimer;
    private double takeoffImpulse;
    private float diveBoost = 1.0F;
@@ -173,6 +193,7 @@ public class DragonEntity extends TamableAnimal {
       super(type, level);
       this.kind = ModEntities.kindOf(type);
       this.xpReward = 40;
+      this.moveControl = new com.pokato.skywyrms.entity.ai.DragonMoveControl(this);
       //#if MC < 12005
       this.setMaxUpStep(1.25F);
    }
@@ -182,7 +203,63 @@ public class DragonEntity extends TamableAnimal {
       //#endif
    }
 
+   /** 2.0: the game's paths on the ground, begun where the dragon stands (see DragonNavigation) */
+   @Override
+   protected net.minecraft.world.entity.ai.navigation.PathNavigation createNavigation(Level level) {
+      return new com.pokato.skywyrms.entity.ai.DragonNavigation(this, level);
+   }
+
+   private com.pokato.skywyrms.rig3.Rig3Points rig3Points;
+   private final com.pokato.skywyrms.anim.AnimState rig3State = new com.pokato.skywyrms.anim.AnimState();
+
+   /**
+    * 2.0 rig 3: the seat (which = 0) or the mouth (1) of the dragon as it is drawn, in the world; null for a dragon of
+    * the old rig. A client takes them from the frame drawn last (Rig3Points.DRAWN), everybody else from the clips.
+    */
+   private Vec3 rig3Point(int which) {
+      com.pokato.skywyrms.rig3.Rig3Data data = com.pokato.skywyrms.rig3.Rig3Data.get(this.kind.id());
+      if (data == null) {
+         return null;
+      }
+      if (this.level().isClientSide()) {
+         float[] drawn = com.pokato.skywyrms.rig3.Rig3Points.DRAWN.get(this.getId());
+         if (drawn != null && Math.abs(this.tickCount - drawn[6]) < 3.0F) {
+            return new Vec3(this.getX() + drawn[which * 3], this.getY() + drawn[which * 3 + 1], this.getZ() + drawn[which * 3 + 2]);
+         }
+      }
+      if (this.rig3Points == null) {
+         this.rig3Points = new com.pokato.skywyrms.rig3.Rig3Points(data);
+      }
+      this.anim.fill(this.rig3State, this.animSource, 1.0F);
+      this.rig3Points.pose(this.rig3State);
+      //#if MC >= 12005
+      float age = this.getAgeScale();
+      //#else
+      float age = this.getScale();
+      //#endif
+      org.joml.Vector3f p = this.rig3Points.world(which, this.yBodyRot, data.scale * age / 16.0F);
+      return new Vec3(this.getX() + p.x, this.getY() + p.y, this.getZ() + p.z);
+   }
+
+   /** where on a rider, from its feet, the seat of what it rides is: its hips (the game has had a name for it since 1.20.5) */
+   public static Vec3 hips(Entity rider, Entity vehicle) {
+      //#if MC >= 12005
+      return rider.getVehicleAttachmentPoint(vehicle);
+      //#elif MC >= 12002
+      return new Vec3(0.0, -rider.getMyRidingOffset(vehicle), 0.0);
+      //#else
+      return new Vec3(0.0, -rider.getMyRidingOffset(), 0.0);
+      //#endif
+   }
+
    protected void positionRider(Entity passenger, MoveFunction move) {
+      Vec3 seat = this.rig3Point(0);
+      if (seat != null) {
+         // the rider's hips go where the seat of the model is in this pose (the old rig only knew a height and a dip)
+         Vec3 hips = hips(passenger, this);
+         move.accept(passenger, seat.x - hips.x, seat.y - hips.y, seat.z - hips.z);
+         return;
+      }
       super.positionRider(passenger, move);
       double dip = this.anim.seatDip(1.0F) / 16.0F * this.kind.geo().scale * this.getScale();
       //#if MC >= 12002
@@ -228,7 +305,7 @@ public class DragonEntity extends TamableAnimal {
          //#endif
          //#if MC >= 12106
          .add(Attributes.STEP_HEIGHT, 1.25)
-         .add(Attributes.CAMERA_DISTANCE, 12.5);
+         .add(Attributes.CAMERA_DISTANCE, CAMERA_DISTANCE);
          //#elif MC >= 12005 && MC < 12106
          .add(Attributes.STEP_HEIGHT, 1.25);
          //#else
@@ -245,6 +322,7 @@ public class DragonEntity extends TamableAnimal {
       builder.define(DATA_ENERGY, 100);
       builder.define(DATA_BLOOD, this.kindForData().ordinal());
       builder.define(DATA_GROWTH, 1.0F);
+      builder.define(DATA_GEAR, 0);
    //#else
    protected void defineSynchedData() {
       super.defineSynchedData();
@@ -254,6 +332,7 @@ public class DragonEntity extends TamableAnimal {
       this.entityData.define(DATA_ENERGY, 100);
       this.entityData.define(DATA_BLOOD, this.kindForData().ordinal());
       this.entityData.define(DATA_GROWTH, 1.0F);
+      this.entityData.define(DATA_GEAR, 0);
    //#endif
    }
 
@@ -280,7 +359,9 @@ public class DragonEntity extends TamableAnimal {
       ModConfig c = ModConfig.get();
       setBase(this, Attributes.MAX_HEALTH, g.mix(DragonKind::maxHealth) * g.healthFactor() * c.healthMultiplier);
       setBase(this, Attributes.ATTACK_DAMAGE, g.mix(DragonKind::attackDamage) * g.powerFactor() * c.attackDamageMultiplier);
-      setBase(this, Attributes.ARMOR, g.mix(DragonKind::armor) * c.armorMultiplier);
+      int tier = this.armorTier();
+      setBase(this, Attributes.ARMOR, Math.min(30.0, g.mix(DragonKind::armor) * c.armorMultiplier + com.pokato.skywyrms.item.DragonArmorItem.armorBonus(tier)));
+      setBase(this, Attributes.ARMOR_TOUGHNESS, com.pokato.skywyrms.item.DragonArmorItem.toughness(tier));
       setBase(this, Attributes.FLYING_SPEED, g.mix(DragonKind::flyingSpeed) * g.speedFactor() * c.flySpeedMultiplier);
       setBase(this, Attributes.MOVEMENT_SPEED, g.mix(DragonKind::walkSpeed) * g.speedFactor() * c.walkSpeedMultiplier);
       if (heal) {
@@ -331,6 +412,12 @@ public class DragonEntity extends TamableAnimal {
             "entity.skywyrms.hybrid", new Object[]{Component.translatable("element.skywyrms." + this.blood().element() + ".adjective"), base}
          ));
    }
+
+   /**
+    * How far behind its rider the third person camera stands, in blocks (the game's own: 4 - inside a dragon's back).
+    * From 1.21.6 the game has an attribute for it; before that the ride camera's mixin puts the same number in.
+    */
+   public static final double CAMERA_DISTANCE = 12.5;
 
    public float growth() {
       return this.isBaby() ? Mth.clamp((Float)this.entityData.get(DATA_GROWTH), 0.0F, 1.0F) : 1.0F;
@@ -559,6 +646,91 @@ public class DragonEntity extends TamableAnimal {
       this.entityData.set(DATA_FLYING, flying);
    }
 
+   /** 2.0: 0 = no armor, 1 iron, 2 golden, 3 diamond, 4 netherite */
+   public int armorTier() {
+      return this.entityData.get(DATA_GEAR) & 7;
+   }
+
+   public boolean hasBags() {
+      return (this.entityData.get(DATA_GEAR) & 8) != 0;
+   }
+
+   public void setGear(int armorTier, boolean bags) {
+      this.entityData.set(DATA_GEAR, armorTier & 7 | (bags ? 8 : 0));
+      if (this.genes != null && !this.level().isClientSide()) {
+         this.applyGeneStats(false);
+      }
+   }
+
+   public net.minecraft.world.SimpleContainer bags() {
+      return this.bags;
+   }
+
+   /** Opens the saddlebags (a chest of 27 slots) for the owner. */
+   public boolean openBags(Player player) {
+      if (!this.hasBags() || !this.isAlive() || !this.isOwnedBy(player)) {
+         return false;
+      }
+
+      player.openMenu(
+         new net.minecraft.world.SimpleMenuProvider(
+            (id, inventory, opener) -> net.minecraft.world.inventory.ChestMenu.threeRows(id, inventory, this.bags),
+            Component.translatable("container.skywyrms.saddlebags", new Object[]{this.getDisplayName()})
+         )
+      );
+      return true;
+   }
+
+   /** The saddlebag key: the bags of the dragon the player rides, else of the own dragon the player looks at. */
+   public static void openBagsFor(ServerPlayer player) {
+      DragonEntity found = null;
+      if (player.getVehicle() instanceof DragonEntity ridden) {
+         found = ridden;
+      } else {
+         Vec3 eye = player.getEyePosition();
+         Vec3 end = eye.add(player.getLookAngle().scale(7.0));
+         double best = Double.MAX_VALUE;
+
+         for (DragonEntity dragon : player.level().getEntitiesOfClass(DragonEntity.class, player.getBoundingBox().inflate(8.0), d -> d.isOwnedBy(player) && d.hasBags())) {
+            java.util.Optional<Vec3> hit = dragon.getBoundingBox().inflate(0.4).clip(eye, end);
+            double distance = dragon.getBoundingBox().contains(eye) ? 0.0 : hit.map(eye::distanceToSqr).orElse(Double.MAX_VALUE);
+            if (distance < best) {
+               best = distance;
+               found = dragon;
+            }
+         }
+      }
+
+      if (found == null || !found.openBags(player)) {
+         message(player, Component.translatable("message.skywyrms.no_bags"));
+      }
+   }
+
+   private void dropGear(ServerLevel level, boolean armor, boolean bags) {
+      int tier = this.armorTier();
+      boolean hadBags = this.hasBags();
+      if (armor && tier > 0) {
+         //#if MC >= 12102
+         this.spawnAtLocation(level, new ItemStack(com.pokato.skywyrms.registry.ModItems.armor(tier)));
+         //#else
+         this.spawnAtLocation(new ItemStack(com.pokato.skywyrms.registry.ModItems.armor(tier)));
+         //#endif
+         tier = 0;
+      }
+
+      if (bags && hadBags) {
+         //#if MC >= 12102
+         this.spawnAtLocation(level, new ItemStack(com.pokato.skywyrms.registry.ModItems.saddlebags()));
+         //#else
+         this.spawnAtLocation(new ItemStack(com.pokato.skywyrms.registry.ModItems.saddlebags()));
+         //#endif
+         net.minecraft.world.Containers.dropContents(level, this, this.bags);
+         hadBags = false;
+      }
+
+      this.setGear(tier, hadBags);
+   }
+
    public boolean isSaddled() {
       return (Boolean)this.entityData.get(DATA_SADDLED);
    }
@@ -597,6 +769,13 @@ public class DragonEntity extends TamableAnimal {
          output.putInt("WanderY", this.wanderHome.getY());
          output.putInt("WanderZ", this.wanderHome.getZ());
       }
+      int gear = this.entityData.get(DATA_GEAR);
+      if (gear != 0) {
+         output.putInt("Gear", gear);
+         if (this.hasBags()) {
+            net.minecraft.world.ContainerHelper.saveAllItems(output.child("Bags"), this.bags.getItems());
+         }
+      }
       this.genes().save(output);
    //#else
    public void addAdditionalSaveData(CompoundTag tag) {
@@ -611,6 +790,24 @@ public class DragonEntity extends TamableAnimal {
          tag.putInt("WanderX", this.wanderHome.getX());
          tag.putInt("WanderY", this.wanderHome.getY());
          tag.putInt("WanderZ", this.wanderHome.getZ());
+      }
+      int gear = this.entityData.get(DATA_GEAR);
+      if (gear != 0) {
+         tag.putInt("Gear", gear);
+         if (this.hasBags()) {
+            CompoundTag bagTag = new CompoundTag();
+            //#if MC >= 12005
+            net.minecraft.world.ContainerHelper.saveAllItems(bagTag, this.bags.getItems(), this.registryAccess());
+            //#else
+            // (before 1.20.2 a container does not hand out its list)
+            net.minecraft.core.NonNullList<ItemStack> held = net.minecraft.core.NonNullList.withSize(this.bags.getContainerSize(), ItemStack.EMPTY);
+            for (int i = 0; i < held.size(); i++) {
+               held.set(i, this.bags.getItem(i));
+            }
+            net.minecraft.world.ContainerHelper.saveAllItems(bagTag, held);
+            //#endif
+            tag.put("Bags", bagTag);
+         }
       }
       tag.put("Genes", this.genes().toTag());
    //#endif
@@ -631,6 +828,12 @@ public class DragonEntity extends TamableAnimal {
       this.wandering = input.getBooleanOr("Wandering", false);
       this.wanderHome = new BlockPos(input.getIntOr("WanderX", 0), input.getIntOr("WanderY", 0), input.getIntOr("WanderZ", 0));
       this.energy = Mth.clamp(input.getFloatOr("Energy", 100.0F), 0.0F, 100.0F);
+      int gear = input.getIntOr("Gear", 0);
+      this.bags.clearContent();
+      if ((gear & 8) != 0) {
+         net.minecraft.world.ContainerHelper.loadAllItems(input.childOrEmpty("Bags"), this.bags.getItems());
+      }
+      this.entityData.set(DATA_GEAR, gear);
    //#else
    public void readAdditionalSaveData(CompoundTag tag) {
       super.readAdditionalSaveData(tag);
@@ -639,6 +842,22 @@ public class DragonEntity extends TamableAnimal {
       this.wandering = Nbt.getBoolean(tag, "Wandering", false);
       this.wanderHome = new BlockPos(Nbt.getInt(tag, "WanderX", 0), Nbt.getInt(tag, "WanderY", 0), Nbt.getInt(tag, "WanderZ", 0));
       this.energy = Mth.clamp(Nbt.getFloat(tag, "Energy", 100.0F), 0.0F, 100.0F);
+      int gear = Nbt.getInt(tag, "Gear", 0);
+      this.bags.clearContent();
+      if ((gear & 8) != 0 && tag.contains("Bags")) {
+         //#if MC >= 12105
+         net.minecraft.world.ContainerHelper.loadAllItems(tag.getCompoundOrEmpty("Bags"), this.bags.getItems(), this.registryAccess());
+         //#elif MC >= 12005
+         net.minecraft.world.ContainerHelper.loadAllItems(tag.getCompound("Bags"), this.bags.getItems(), this.registryAccess());
+         //#else
+         net.minecraft.core.NonNullList<ItemStack> held = net.minecraft.core.NonNullList.withSize(this.bags.getContainerSize(), ItemStack.EMPTY);
+         net.minecraft.world.ContainerHelper.loadAllItems(tag.getCompound("Bags"), held);
+         for (int i = 0; i < held.size(); i++) {
+            this.bags.setItem(i, held.get(i));
+         }
+         //#endif
+      }
+      this.entityData.set(DATA_GEAR, gear);
    //#endif
       this.entityData.set(DATA_ENERGY, Math.round(this.energy));
       //#if MC >= 12106
@@ -648,6 +867,8 @@ public class DragonEntity extends TamableAnimal {
       //#endif
       if (loaded != null) {
          this.setGenes(loaded, false);
+      } else if (this.genes != null) {
+         this.applyGeneStats(false);
       }
 
       //#if MC >= 12106
@@ -713,7 +934,39 @@ public class DragonEntity extends TamableAnimal {
    //#endif
    }
 
+   //#if MC >= 260400
+   // 26.4: canBeAffected is final, the game's immunities are tags of the entity type - and a hybrid's elements are its
+   // own, not its type's. So what the dragon cannot have is turned away where an effect comes in.
+   public boolean addEffect(MobEffectInstance effect, net.minecraft.world.entity.Entity source) {
+      return !this.immuneTo(effect) && super.addEffect(effect, source);
+   }
+
+   public void forceAddEffect(MobEffectInstance effect, net.minecraft.world.entity.Entity source) {
+      if (!this.immuneTo(effect)) {
+         super.forceAddEffect(effect, source);
+      }
+   }
+
+   private boolean immuneTo(MobEffectInstance effect) {
+      return this.hasElement(DragonKind.GALE) && (effect.is(MobEffects.SLOWNESS) || effect.is(MobEffects.LEVITATION))
+         || this.hasElement(DragonKind.THORN) && effect.is(MobEffects.POISON)
+         || this.hasElement(DragonKind.VOID) && (effect.is(MobEffects.LEVITATION) || effect.is(MobEffects.WEAKNESS));
+   }
+   //#else
    public boolean canBeAffected(MobEffectInstance effect) {
+      //#if MC >= 12105
+      if (this.hasElement(DragonKind.GALE) && (effect.is(MobEffects.SLOWNESS) || effect.is(MobEffects.LEVITATION))) {
+         return false;
+      }
+      //#elif MC >= 12005
+      if (this.hasElement(DragonKind.GALE) && (effect.is(MobEffects.MOVEMENT_SLOWDOWN) || effect.is(MobEffects.LEVITATION))) {
+         return false;
+      }
+      //#else
+      if (this.hasElement(DragonKind.GALE) && (effect.getEffect() == MobEffects.MOVEMENT_SLOWDOWN || effect.getEffect() == MobEffects.LEVITATION)) {
+         return false;
+      }
+      //#endif
       //#if MC >= 12005
       if (this.hasElement(DragonKind.THORN) && effect.is(MobEffects.POISON)) {
       //#else
@@ -730,6 +983,7 @@ public class DragonEntity extends TamableAnimal {
          //#endif
       }
    }
+   //#endif
 
    //#if MC >= 12102
    public boolean isInvulnerableTo(ServerLevel level, DamageSource source) {
@@ -737,6 +991,8 @@ public class DragonEntity extends TamableAnimal {
    public boolean isInvulnerableTo(DamageSource source) {
    //#endif
       if (this.hasElement(DragonKind.STORM) && source.is(DamageTypes.LIGHTNING_BOLT)) {
+         return true;
+      } else if (this.hasElement(DragonKind.STONE) && source.is(net.minecraft.tags.DamageTypeTags.IS_EXPLOSION)) {
          return true;
       } else {
          //#if MC >= 12102
@@ -753,7 +1009,29 @@ public class DragonEntity extends TamableAnimal {
 
    public void tick() {
       super.tick();
-      boolean wingBeat = this.anim.tick(this);
+      if (!this.isFlying() && this.getControllingPassenger() == null && com.pokato.skywyrms.rig3.Rig3Data.get(this.kind.id()) != null) {
+         // 2.0: one heading for the whole dragon. The game lets the body of a standing mob follow its head while the
+         // heading stays behind, and snaps the body back the moment it walks - on a client by tens of degrees a tick.
+         if (this.level().isClientSide()) {
+            this.yBodyRot = this.getYRot();
+         } else {
+            this.setYRot(this.yBodyRot);
+         }
+      }
+
+      // the recorder keeps the last minute of every rig 3 dragon near a player (a key saves it, see ClientHooks)
+      boolean record = this.level().isClientSide() && com.pokato.skywyrms.rig3.Rig3Data.get(this.kind.id()) != null
+         && (com.pokato.skywyrms.anim.AnimRecord.on() || this.level().getNearestPlayer(this, 48.0) != null);
+      int recRoar = this.anim.roarTicks;
+      int recBite = this.anim.biteTicks;
+      int recFlash = this.anim.flashTicks;
+      boolean wingBeat = this.anim.tick(this.animSource);
+      if (record) {
+         com.pokato.skywyrms.anim.AnimRecord.write(this.animSource, recRoar, recBite, recFlash, this.anim.windupAsked, this.anim.idleAsked, this.anim.fly, this.anim.flare, this.anim.pitch,
+            this.anim.gait, this.anim.crouch);
+      }
+      this.anim.windupAsked = false;
+      this.anim.idleAsked = 0;
       this.tickTakeoff();
       if (this.level().isClientSide()) {
          if (wingBeat && !this.isSilent()) {
@@ -822,6 +1100,17 @@ public class DragonEntity extends TamableAnimal {
 
       if (!this.venomPools.isEmpty()) {
          DragonAbilities.tickVenomPools(this, level, this.venomPools);
+      }
+
+      for (int i = this.delayedActions.size() - 1; i >= 0; i--) {
+         int left = this.delayedTicks.get(i) - 1;
+         if (left > 0) {
+            this.delayedTicks.set(i, left);
+         } else {
+            Runnable action = this.delayedActions.remove(i);
+            this.delayedTicks.remove(i);
+            action.run();
+         }
       }
 
       LivingEntity rider = this.getControllingPassenger();
@@ -900,6 +1189,18 @@ public class DragonEntity extends TamableAnimal {
       if (this.hasElement(DragonKind.FROST)) {
          rider.setTicksFrozen(0);
       }
+
+      if (this.hasElement(DragonKind.GALE)) {
+         rider.addEffect(new MobEffectInstance(MobEffects.SLOW_FALLING, 70, 0, true, false, true));
+      }
+
+      if (this.hasElement(DragonKind.STONE)) {
+         //#if MC >= 12105
+         rider.addEffect(new MobEffectInstance(MobEffects.RESISTANCE, 70, 0, true, false, true));
+         //#else
+         rider.addEffect(new MobEffectInstance(MobEffects.DAMAGE_RESISTANCE, 70, 0, true, false, true));
+         //#endif
+      }
    }
 
    //#if MC >= 12102
@@ -916,6 +1217,62 @@ public class DragonEntity extends TamableAnimal {
 
       if (this.isVehicle() && this.getControllingPassenger() != null) {
          this.getNavigation().stop();
+      }
+
+      this.keepPersonalSpace();
+   }
+
+   /** 2.0: true for a tamed dragon that currently comes along with this owner (not sitting, not roaming, not ridden). */
+   public boolean isFollower(LivingEntity owner) {
+      return owner != null && this.isAlive() && this.isTame() && !this.isOrderedToSit() && !this.isWandering() && !this.isVehicle() && this.getOwner() == owner;
+   }
+
+   /** 2.0: how far apart two dragons keep their bodies (centre to centre). */
+   public static double personalSpace(DragonEntity a, DragonEntity b) {
+      return 0.9 * (a.getBbWidth() + b.getBbWidth()) + 2.5;
+   }
+
+   /**
+    * 2.0: dragons standing or walking on the ground drift apart instead of standing inside each other (their bodies are
+    * far longer than the hitbox, so the vanilla push never separated them). Sitting, ridden, flying and courting dragons stay put.
+    */
+   private void keepPersonalSpace() {
+      if (this.isFlying() || this.isVehicle() || this.isPassenger() || this.isInSittingPose() || this.isInLove() || this.isLeashed() || !this.onGround()) {
+         return;
+      }
+
+      if (--this.spaceTicks <= 0) {
+         this.spaceTicks = 6 + this.getRandom().nextInt(4);
+         this.spaceNear = this.level().getEntitiesOfClass(DragonEntity.class, this.getBoundingBox().inflate(8.0, 3.0, 8.0), o -> o != this && !o.isFlying() && !o.isInLove());
+      }
+
+      double pushX = 0.0;
+      double pushZ = 0.0;
+
+      for (DragonEntity other : this.spaceNear) {
+         if (other.isAlive() && !other.isFlying()) {
+            double dx = this.getX() - other.getX();
+            double dz = this.getZ() - other.getZ();
+            double keep = personalSpace(this, other);
+            double dist = Math.sqrt(dx * dx + dz * dz);
+            if (dist < keep && Math.abs(this.getY() - other.getY()) < 4.0) {
+               if (dist < 0.05) {
+                  double angle = (this.getId() * 2.399963) % (Math.PI * 2.0);
+                  dx = Math.cos(angle);
+                  dz = Math.sin(angle);
+                  dist = 1.0;
+               }
+
+               double force = 0.02 + 0.08 * (1.0 - dist / keep);
+               pushX += dx / dist * force;
+               pushZ += dz / dist * force;
+            }
+         }
+      }
+
+      if (pushX != 0.0 || pushZ != 0.0) {
+         Vec3 motion = this.getDeltaMovement();
+         this.setDeltaMovement(motion.x + pushX, motion.y, motion.z + pushZ);
       }
    }
 
@@ -996,6 +1353,12 @@ public class DragonEntity extends TamableAnimal {
       this.entityData.set(DATA_ENERGY, Math.round(this.energy));
    }
 
+   /** 2.0: runs on the server that many ticks from now (a thrown boulder lands); dropped if the dragon is gone by then. */
+   public void runLater(int ticks, Runnable action) {
+      this.delayedTicks.add(Math.max(1, ticks));
+      this.delayedActions.add(action);
+   }
+
    /** Venom Spit leaves a pool of venom there for a few seconds (DragonAbilities.tickVenomPools). */
    public void addVenomPool(Vec3 at) {
       this.venomPools.add(new double[]{at.x, at.y, at.z, 0.0});
@@ -1053,6 +1416,10 @@ public class DragonEntity extends TamableAnimal {
    }
 
    public Vec3 mouthPosition() {
+      Vec3 mouth = this.rig3Point(1);
+      if (mouth != null) {
+         return mouth;
+      }
       if (this.rig == null) {
          this.rig = new DragonRig(this.kind.geo());
       }
@@ -1088,6 +1455,18 @@ public class DragonEntity extends TamableAnimal {
          Vec3 from = this.position().add(0.0, this.getEyeHeight(), 0.0);
          return from.add(viewVector(this.getXRot(), this.yHeadRot).scale(range + 6.0));
       }
+   }
+
+   /**
+    * For the game test: the dragon stops turning its head to players and about. Its pictures want it looking ahead; the
+    * test used to force the head straight on the client every tick instead, and the recorder (AnimRecord) wrote down a
+    * head that jumped between the two. Nor does it stroll off any more: in the first hundred ticks of its life (later
+    * the game lets no mob stroll with only a spectator about) a stroll now and then took the path of a walk the test had
+    * sent it on.
+    */
+   public void stopLookingAbout() {
+      this.goalSelector.removeAllGoals(goal -> goal instanceof LookAtPlayerGoal || goal instanceof RandomLookAroundGoal
+         || goal instanceof com.pokato.skywyrms.entity.ai.DragonStrollGoal);
    }
 
    public double heightAboveGround(double max) {
@@ -1176,6 +1555,10 @@ public class DragonEntity extends TamableAnimal {
          //#endif
       }
 
+      if (this.level() instanceof ServerLevel gearLevel) {
+         this.dropGear(gearLevel, true, true);
+      }
+
       super.die(source);
    }
 
@@ -1247,6 +1630,8 @@ public class DragonEntity extends TamableAnimal {
          case THORN -> 0.72F;
          case VOID -> 0.62F;
          case TIDE -> 0.98F;
+         case STONE -> 0.58F;
+         case GALE -> 1.28F;
       };
    }
 
@@ -1256,6 +1641,8 @@ public class DragonEntity extends TamableAnimal {
          case FROST, STORM -> 1.1F;
          case VOID -> 0.8F;
          case TIDE -> 1.0F;
+         case STONE -> 0.7F;
+         case GALE -> 1.2F;
       };
    }
 
@@ -1293,8 +1680,43 @@ public class DragonEntity extends TamableAnimal {
       float pitch = (0.9F + this.random.nextFloat() * 0.2F) / Mth.sqrt(size);
       this.playSound(ModSounds.get("dragon.step"), 0.55F * size * size, pitch);
       if (!state.isAir()) {
+         //#if MC >= 260400
+         // (26.4: a block's sounds are a set of data, the step sound may be missing)
+         BlockSoundSet ground = state.getSounds(this.level());
+         ground.stepSound().ifPresent(step -> this.playSound(step, ground.volume() * 0.4F * size, ground.pitch() * 0.62F * pitch));
+         //#else
          SoundType ground = state.getSoundType();
          this.playSound(ground.getStepSound(), ground.getVolume() * 0.4F * size, ground.getPitch() * 0.62F * pitch);
+         //#endif
+         this.stepDust(state, size);
+      }
+   }
+
+   /** 2.0: every footstep kicks up a little of the ground */
+   private void stepDust(BlockState state, float size) {
+      if (state.getRenderShape() != net.minecraft.world.level.block.RenderShape.MODEL) {
+         return;
+      }
+
+      ParticleOptions chips = new net.minecraft.core.particles.BlockParticleOption(ParticleTypes.BLOCK, state);
+      double spread = this.getBbWidth() * 0.3;
+      int count = Math.max(2, Math.round(5.0F * size));
+      if (this.level() instanceof ServerLevel level) {
+         level.sendParticles(chips, this.getX(), this.getY() + 0.1, this.getZ(), count, spread, 0.05, spread, 0.04);
+         level.sendParticles(ModParticles.dust(), this.getX(), this.getY() + 0.15, this.getZ(), 1, spread, 0.05, spread, 0.01);
+      } else {
+         for (int i = 0; i < count; i++) {
+            this.level()
+               .addParticle(
+                  chips,
+                  this.getX() + (this.random.nextDouble() - 0.5) * 2.0 * spread,
+                  this.getY() + 0.1,
+                  this.getZ() + (this.random.nextDouble() - 0.5) * 2.0 * spread,
+                  0.0,
+                  0.05,
+                  0.0
+               );
+         }
       }
    }
 
@@ -1323,6 +1745,8 @@ public class DragonEntity extends TamableAnimal {
          case THORN -> ParticleTypes.SPORE_BLOSSOM_AIR;
          case VOID -> ParticleTypes.REVERSE_PORTAL;
          case TIDE -> ParticleTypes.BUBBLE_POP;
+         case STONE -> ParticleTypes.ASH;
+         case GALE -> ParticleTypes.CLOUD;
       };
    }
 
@@ -1501,14 +1925,73 @@ public class DragonEntity extends TamableAnimal {
          }
 
          return InteractionResult.SUCCESS;
-      } else if (this.isSaddled() && stack.is(Items.SHEARS) && !this.isVehicle()) {
+      } else if (stack.getItem() instanceof com.pokato.skywyrms.item.DragonArmorItem armorItem) {
          if (!client && this.level() instanceof ServerLevel level) {
-            this.setSaddled(false);
-            //#if MC >= 12102
-            this.spawnAtLocation(level, new ItemStack(Items.SADDLE));
-            //#else
-            this.spawnAtLocation(new ItemStack(Items.SADDLE));
-            //#endif
+            if (this.isBaby()) {
+               message(player, Component.translatable("message.skywyrms.too_young_for_gear", new Object[]{this.getDisplayName()}));
+            } else {
+               int tier = armorItem.tier;
+               //#if MC >= 12005
+               stack.consume(1, player);
+               //#else
+               if (!player.getAbilities().instabuild) {
+                  stack.shrink(1);
+               }
+
+               //#endif
+               this.dropGear(level, true, false);
+               this.setGear(tier, this.hasBags());
+               //#if MC >= 12005
+               this.playSound((SoundEvent)SoundEvents.ARMOR_EQUIP_IRON.value(), 1.0F, 0.8F);
+               //#else
+               this.playSound(SoundEvents.ARMOR_EQUIP_IRON, 1.0F, 0.8F);
+               //#endif
+            }
+         }
+
+         return InteractionResult.SUCCESS;
+      } else if (!this.hasBags() && stack.is(com.pokato.skywyrms.registry.ModItems.saddlebags())) {
+         if (!client) {
+            if (this.isBaby()) {
+               message(player, Component.translatable("message.skywyrms.too_young_for_gear", new Object[]{this.getDisplayName()}));
+            } else if (!this.isSaddled()) {
+               message(player, Component.translatable("message.skywyrms.bags_need_saddle", new Object[]{this.getDisplayName()}));
+            } else {
+               //#if MC >= 12005
+               stack.consume(1, player);
+               //#else
+               if (!player.getAbilities().instabuild) {
+                  stack.shrink(1);
+               }
+
+               //#endif
+               this.setGear(this.armorTier(), true);
+               //#if MC >= 12005
+               this.playSound((SoundEvent)SoundEvents.ARMOR_EQUIP_LEATHER.value(), 1.0F, 0.8F);
+               //#else
+               this.playSound(SoundEvents.ARMOR_EQUIP_LEATHER, 1.0F, 0.8F);
+               //#endif
+               message(player, Component.translatable("message.skywyrms.bags_on", new Object[]{Component.keybind("key.skywyrms.bags")}));
+            }
+         }
+
+         return InteractionResult.SUCCESS;
+      } else if ((this.isSaddled() || this.armorTier() > 0) && stack.is(Items.SHEARS) && !this.isVehicle()) {
+         if (!client && this.level() instanceof ServerLevel level) {
+            // 2.0: shears take off the armor first, then the saddlebags, then the saddle
+            if (this.armorTier() > 0) {
+               this.dropGear(level, true, false);
+            } else if (this.hasBags()) {
+               this.dropGear(level, false, true);
+            } else {
+               this.setSaddled(false);
+               //#if MC >= 12102
+               this.spawnAtLocation(level, new ItemStack(Items.SADDLE));
+               //#else
+               this.spawnAtLocation(new ItemStack(Items.SADDLE));
+               //#endif
+            }
+
             this.playSound(SoundEvents.SHEEP_SHEAR, 1.0F, 1.0F);
          }
 
@@ -1611,7 +2094,9 @@ public class DragonEntity extends TamableAnimal {
    }
 
    public LivingEntity getControllingPassenger() {
-      return (LivingEntity)(this.isSaddled() && !this.isBaby() && this.getFirstPassenger() instanceof Player player ? player : super.getControllingPassenger());
+      // only a player in the saddle steers a dragon. (The game would let any mob that sits on it steer, as a zombie
+      // steers a chicken: put there with /ride, a mob switched the dragon's own walking off.)
+      return this.isSaddled() && !this.isBaby() && this.getFirstPassenger() instanceof Player player ? player : null;
    }
 
    //#if MC >= 12106
@@ -1660,8 +2145,13 @@ public class DragonEntity extends TamableAnimal {
       super.tickRidden(rider, input);
       boolean flying = this.isFlying();
       float turn = flying ? 0.13F : 0.22F;
-      float yaw = this.getYRot() + Mth.wrapDegrees(rider.getYRot() - this.getYRot()) * turn;
-      this.setRot(yaw, Mth.clamp(rider.getXRot(), -60.0F, 60.0F));
+      float change = Mth.wrapDegrees(rider.getYRot() - this.getYRot()) * turn;
+      if (!flying && com.pokato.skywyrms.rig3.Rig3Data.get(this.kind.id()) != null) {
+         change = Mth.clamp(change, -6.0F, 6.0F); // 2.0: a walking dragon turns no faster than its paws can step round
+      }
+
+      float yaw = this.getYRot() + change;
+      this.setRot(yaw, Mth.clamp(rider.getXRot(), -80.0F, 60.0F));
       this.yBodyRot = yaw;
       this.yHeadRot = yaw + Mth.clamp(Mth.wrapDegrees(rider.getYRot() - yaw), -80.0F, 80.0F);
       //#if MC >= 12105
@@ -1762,6 +2252,11 @@ public class DragonEntity extends TamableAnimal {
             if (ground != null) {
                this.dustRing(ground, 18, 0.55, 0.22, 0.05);
                if (!this.isSilent()) {
+                  //#if MC >= 260400
+                  BlockSoundSet type = ground.getSounds(this.level());
+                  type.stepSound().ifPresent(step -> this.level().playLocalSound(this.getX(), this.getY(), this.getZ(), step.value(), this.getSoundSource(),
+                     type.volume() * 0.9F * size, type.pitch() * 0.55F, false));
+                  //#else
                   SoundType type = ground.getSoundType();
                   this.level()
                      .playLocalSound(
@@ -1774,6 +2269,7 @@ public class DragonEntity extends TamableAnimal {
                         type.getPitch() * 0.55F,
                         false
                      );
+                  //#endif
                }
             }
          }
@@ -1800,6 +2296,11 @@ public class DragonEntity extends TamableAnimal {
                      false
                   );
                if (ground != null) {
+                  //#if MC >= 260400
+                  BlockSoundSet type = ground.getSounds(this.level());
+                  type.stepSound().ifPresent(step -> this.level().playLocalSound(this.getX(), this.getY(), this.getZ(), step.value(), this.getSoundSource(),
+                     type.volume() * (0.8F + 0.6F * pow) * size, type.pitch() * 0.5F, false));
+                  //#else
                   SoundType type = ground.getSoundType();
                   this.level()
                      .playLocalSound(
@@ -1812,6 +2313,7 @@ public class DragonEntity extends TamableAnimal {
                         type.getPitch() * 0.5F,
                         false
                      );
+                  //#endif
                }
             }
          }
@@ -1937,6 +2439,10 @@ public class DragonEntity extends TamableAnimal {
          float ahead = 0.0F;
          if (forward != 0.0F) {
             float pitch = rider.getXRot() * (float) (Math.PI / 180.0);
+            if (pitch < 0.0F && forward > 0.0F) {
+               pitch = -climbAngle(-pitch);
+            }
+
             float cos = Mth.cos(pitch);
             float sin = -Mth.sin(pitch);
             if (forward < 0.0F) {
@@ -1949,7 +2455,7 @@ public class DragonEntity extends TamableAnimal {
          }
 
          if (isAscending(rider)) {
-            up += 0.55F;
+            up += forward > 0.0F ? 1.0F : 0.9F; // 2.0: was 0.55 - the jump key now climbs at 45 degrees and straight up at nearly full speed
          }
 
          //#if MC >= 12105
@@ -1964,21 +2470,77 @@ public class DragonEntity extends TamableAnimal {
       }
    }
 
+   /**
+    * 2.0: how steeply a ridden dragon climbs for how far up its rider looks (both in radians). A small look up is a gentle
+    * climb, 30 degrees of look is already a 60 degree climb and 45 degrees is straight up - so the rider never has to look
+    * so far up that the camera ends under the dragon.
+    */
+   public static float climbAngle(float look) {
+      return DragonAnim.climbAngle(look);
+   }
+
    protected float getRiddenSpeed(Player rider) {
       float speed = (float)this.getAttributeValue(this.isFlying() ? Attributes.FLYING_SPEED : Attributes.MOVEMENT_SPEED);
       if (this.isFlying()) {
          speed *= this.diveBoost;
+         if (rider.zza > 0.0F) {
+            speed *= 1.0F + 0.2F * Mth.clamp((-rider.getXRot() - 10.0F) / 30.0F, 0.0F, 1.0F); // 2.0: a steep climb pulls harder
+         }
+      }
+
+      if (!this.isFlying()) {
+         // 2.0: on the ground a ridden dragon trots; the sprint key is a gallop. Fast travel is for the air.
+         return isSprintHeld(rider) ? speed * 0.82F : speed * 0.5F;
       }
 
       return isSprintHeld(rider) ? speed * 1.3F : speed;
    }
 
+   /** 2.0: blocks the dragon walked in its last tick on the ground, what the ground left of that pace, ticks off the ground since */
+   private double groundPace;
+   private double groundLeft;
+   private double walkPush;
+   private int offGround;
+   private boolean dropped;
+
+   /**
+    * 2.0: a dragon that walks off a step keeps its pace until it is down. The game lets a mob in the air speed up only a
+    * tenth as much as on the ground, so a walking mob drops to a third of its pace on every step down - nobody sees
+    * that on a pig, a dragon that takes five ticks to come down a block visibly stalls on every step of a hill.
+    */
+   @Override
+   protected float getFlyingSpeed() {
+      float speed = super.getFlyingSpeed();
+      if (this.dropped && this.offGround <= 12 && this.walkPush > 1.0E-3) {
+         return Math.max(speed, (float)((this.groundPace - this.getDeltaMovement().horizontalDistance()) / this.walkPush));
+      }
+      return speed;
+   }
+
    public void travel(Vec3 travelVector) {
+      //#if MC < 12105
+      // Before 1.21.5 the game slows every living thing on the client by a fiftieth each tick (LivingEntity.aiStep: "not
+      // the server") - the dragon its own rider steers too, though that one is moved right here, on the client. In the air
+      // that drag comes on top of the dragon's own (0.91): a ridden dragon flew and dived a sixth slower than from 1.21.5
+      // on, where the game leaves alone what the client moves itself. Taken back before the dragon moves.
+      if (this.level().isClientSide() && this.isControlledByLocalInstance()) {
+         this.setDeltaMovement(this.getDeltaMovement().scale(1.0 / 0.98));
+      }
+      // And what a dragon's own mind asks its legs for (no rider) loses a fiftieth there too: LivingEntity.aiStep scales
+      // xxa and zza by 0.98 right before it moves. From 1.21.5 on the game does that before the mind speaks, so the mind
+      // gets all it asked for - a dragon on its own walked, trotted and galloped a fiftieth slower before 1.21.5
+      // (galloping 0.487 blocks a tick, not 0.497). Given back.
+      if (!this.level().isClientSide() && this.getControllingPassenger() == null) {
+         travelVector = new Vec3(travelVector.x / 0.98F, travelVector.y, travelVector.z / 0.98F);
+      }
+      //#endif
       if (this.isFlying()) {
          if (this.getControllingPassenger() != null) {
             float speed = this.getSpeed() * 0.1F;
             float water = this.hasElement(DragonKind.TIDE) ? speed * 2.4F : speed * 0.7F;
-            //#if MC >= 12106
+            //#if MC >= 260400
+            this.travelFlying(travelVector, this.isInLava() ? speed * 0.5F : water, speed); // (26.4: one speed for any liquid)
+            //#elif MC >= 12106
             this.travelFlying(travelVector, water, speed * 0.5F, speed);
             //#else
             this.travelFlyingCompat(travelVector, water, speed * 0.5F, speed);
@@ -1993,7 +2555,33 @@ public class DragonEntity extends TamableAnimal {
             }
          }
       } else {
+         boolean keeps = com.pokato.skywyrms.rig3.Rig3Data.get(this.kind.id()) != null;
+         boolean wasOn = this.onGround();
+         double fromX = this.getX();
+         double fromZ = this.getZ();
+         this.walkPush = Math.min(1.0, Math.hypot(travelVector.x, travelVector.z));
+         if (keeps && wasOn) {
+            if (this.dropped && this.offGround > 0) {
+               // back on the ground after a step down: with what the ground would have left of its pace, or it lurches
+               Vec3 v = this.getDeltaMovement();
+               double h = v.horizontalDistance();
+               if (h > this.groundLeft && h > 1.0E-6) {
+                  this.setDeltaMovement(v.x * this.groundLeft / h, v.y, v.z * this.groundLeft / h);
+               }
+            }
+            this.offGround = 0;
+            this.dropped = false;
+         } else if (keeps) {
+            if (this.offGround == 0) {
+               this.dropped = this.getDeltaMovement().y <= 0.0 && !this.isInWater(); // it walked off an edge; it did not jump
+            }
+            this.offGround++;
+         }
          super.travel(travelVector);
+         if (keeps && wasOn) {
+            this.groundPace = Math.hypot(this.getX() - fromX, this.getZ() - fromZ);
+            this.groundLeft = this.getDeltaMovement().horizontalDistance();
+         }
       //#if MC < 12106
       }
    }

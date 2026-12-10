@@ -76,6 +76,10 @@ public class EggGlowLayer extends EyesLayer<EggRenderState, EggModel> {
    //#else
    public void render(PoseStack poseStack, MultiBufferSource buffer, int light, EggRenderState state, float yRot, float xRot) {
    //#endif
+      if (!com.pokato.skywyrms.config.ModConfig.get().dragonGlow) {
+         return;
+      }
+
       this.current = state.blood.ordinal() * 3 + state.stage;
       //#if MC < 12102
       super.render(poseStack, buffer, light, egg, limbSwing, limbSwingAmount, partialTick, ageInTicks, netHeadYaw, headPitch);

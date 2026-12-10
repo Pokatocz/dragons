@@ -37,7 +37,7 @@ public final class DragonRig {
    }
 
    public Vec3 mouth(DragonEntity dragon) {
-      dragon.anim.fill(this.state, dragon, 1.0F);
+      dragon.anim.fill(this.state, dragon.animSource, 1.0F);
       DragonAnimator.animate(this.skeleton, this.state);
       Matrix4f m = this.matrix.identity();
 

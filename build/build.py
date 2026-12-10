@@ -22,6 +22,16 @@ JDK25 = os.environ.get("SKYWYRMS_JDK25", "/opt/jdk/jdk-25.0.5+8")  # a JDK 25 ho
 GRADLE = os.environ.get("SKYWYRMS_GRADLE", "/opt/jdk/gradle-9.8.0/bin/gradle")  # Gradle 9.7 or newer
 LOOM = "1.18.4"
 FABRIC_LOADER = "0.19.5"
+
+
+def fabric_loader(mc):
+    """the Fabric Loader a target is built against: 26.4's Fabric API needs 0.20 (the older targets keep 0.19.5)"""
+    return "0.20.1" if mcnum(mc) >= 260400 else FABRIC_LOADER
+
+
+def loom(mc):
+    """Loom 1.18 cannot read 26.4's version files ("3-mojang"): 26.4 on 1.19 (the older targets keep 1.18.4)"""
+    return "1.19.7" if mcnum(mc) >= 260400 else LOOM
 UA = {"User-Agent": "Mozilla/5.0"}
 sys.path.insert(0, B)
 import preprocess  # noqa: E402
@@ -80,13 +90,56 @@ def maven_path(coord):
 
 
 # ------------------------------------------------------------------ sources and resources
+MIXINS = "skywyrms.mixins.json"
+NL = chr(10)
+
+
 def meta_text(loader, mc, rel, version):
     s = open(os.path.join(B, "meta", f"{loader}-{mc}", rel), encoding="utf-8").read()
     if rel.endswith("fabric.mod.json"):
         s = re.sub(r'"version": "[^"]+"', f'"version": "{version}"', s, count=1)
+        if '"mixins"' not in s:  # 2.0: every version has the mod's mixins (stage() writes their list)
+            s = s.replace('"depends"', '"mixins": ["' + MIXINS + '"],' + NL + '  "depends"', 1)
     elif rel.endswith(".toml"):
         s = re.sub(r'(\[\[mods\]\][^\[]*?version=")[^"]+"', lambda m: m.group(1) + version + '"', s, count=1, flags=re.S)
+        if rel.endswith("neoforge.mods.toml") and "[[mixins]]" not in s:
+            s = s.rstrip() + NL + NL + "[[mixins]]" + NL + 'config="' + MIXINS + '"' + NL
     return s
+
+
+def old_ingredient(x):
+    """an ingredient as the games before 1.21.2 read it: an object, not a plain id ("#..." a tag); a list stays a list"""
+    if isinstance(x, str):
+        return {"tag": x[1:]} if x.startswith("#") else {"item": x}
+    if isinstance(x, list):
+        return [old_ingredient(i) for i in x]
+    return x
+
+
+def old_recipes(mc, rec):
+    """The recipes are written as 1.21.2+ reads them. Older games skip such a recipe with an error (1.21 - 1.21.1: an
+    ingredient is an object there, "Parsing error loading recipe") or never see it at all (1.20.x: the folder is
+    "recipes") - found 9 Dec by the dedicated server test: dragon armor and saddlebags could not be made before 1.21.2.
+    So for those versions: ingredients as objects, the result's item as "item" before 1.20.5, the folder "recipes"
+    before 1.21."""
+    if mcnum(mc) >= 12102 or not os.path.isdir(rec):
+        return
+    for f in os.listdir(rec):
+        p = os.path.join(rec, f)
+        r = json.load(open(p, encoding="utf-8"))
+        if "key" in r:
+            r["key"] = {k: old_ingredient(v) for k, v in r["key"].items()}
+        for k in ("ingredients",):
+            if k in r:
+                r[k] = [old_ingredient(v) for v in r[k]]
+        for k in ("template", "base", "addition", "ingredient"):
+            if k in r:
+                r[k] = old_ingredient(r[k])
+        if mcnum(mc) < 12005 and isinstance(r.get("result"), dict) and "id" in r["result"]:
+            r["result"] = {("item" if k == "id" else k): v for k, v in r["result"].items()}
+        json.dump(r, open(p, "w", encoding="utf-8"), indent=2)
+    if mcnum(mc) < 12100:
+        os.rename(rec, os.path.join(os.path.dirname(rec), "recipes"))
 
 
 def stage(loader, mc, defines, wdir):
@@ -99,6 +152,7 @@ def stage(loader, mc, defines, wdir):
     if mcnum(mc) < 12100:
         shutil.rmtree(os.path.join(rdir, "data", "skywyrms", "loot_table"), ignore_errors=True)
         shutil.copytree(os.path.join(SRC, "resources", "legacy_loot", "data"), os.path.join(rdir, "data"), dirs_exist_ok=True)
+    old_recipes(mc, os.path.join(rdir, "data", "skywyrms", "recipe"))
     version = props()["mod_version"]
     mdir = os.path.join(B, "meta", f"{loader}-{mc}")
     for root, _, fs in os.walk(mdir):
@@ -109,6 +163,16 @@ def stage(loader, mc, defines, wdir):
             q = os.path.join(rdir, rel)
             os.makedirs(os.path.dirname(q), exist_ok=True)
             open(q, "w", encoding="utf-8").write(meta_text(loader, mc, rel, version))
+    # the mixin config: the mixins this version has (a class a version switch left empty is not listed). Fabric names the
+    # file in fabric.mod.json, NeoForge in neoforge.mods.toml, Forge (and older NeoForge) in the jar's manifest.
+    mdir = os.path.join(jdir, "com", "pokato", "skywyrms", "mixin")
+    mixins = sorted(f[:-5] for f in os.listdir(mdir) if f.endswith(".java") and open(os.path.join(mdir, f), encoding="utf-8").read().strip()) if os.path.isdir(mdir) else []
+    # (Forge before 1.21 has the plain Mixin 0.8.5: it knows no level past JAVA_18 and stops the game at JAVA_21 - on Forge
+    # 1.20.6, the one of them on Java 21. It checks the language features a mixin uses, not its class version: JAVA_17.)
+    old_mixin = java_release(mc) < 21 or (loader == "forge" and mcnum(mc) < 12100)
+    json.dump({"required": True, "minVersion": "0.8", "package": "com.pokato.skywyrms.mixin",
+               "compatibilityLevel": "JAVA_17" if old_mixin else "JAVA_21", "client": mixins, "injectors": {"defaultRequire": 1}},
+              open(os.path.join(rdir, MIXINS), "w", encoding="utf-8"), indent=2)
     return jdir, rdir
 
 
@@ -128,14 +192,14 @@ def build_fabric(mc, defines, out):
         "pluginManagement { repositories { maven { url = 'https://maven.fabricmc.net/' }; gradlePluginPortal() } }\n"
         f"rootProject.name = 'skywyrms-fabric-{mc}'\n")
     deps = ("modImplementation" if obf else "implementation")
-    open(os.path.join(wdir, "build.gradle"), "w").write(f"""plugins {{ id 'net.fabricmc.fabric-loom{'-remap' if obf else ''}' version '{LOOM}' }}
+    open(os.path.join(wdir, "build.gradle"), "w").write(f"""plugins {{ id 'net.fabricmc.fabric-loom{'-remap' if obf else ''}' version '{loom(mc)}' }}
 base {{ archivesName = 'skywyrms' }}
 version = '{props()['mod_version']}'
 repositories {{ mavenCentral() }}
 dependencies {{
     minecraft "com.mojang:minecraft:{mc}"
     {"mappings loom.officialMojangMappings()" if obf else ""}
-    {deps} "net.fabricmc:fabric-loader:{FABRIC_LOADER}"
+    {deps} "net.fabricmc:fabric-loader:{fabric_loader(mc)}"
     {deps} "net.fabricmc.fabric-api:fabric-api:{fabric_api_version(mc)}"
 }}
 tasks.withType(JavaCompile).configureEach {{ options.release = {java_release(mc)}; options.encoding = 'UTF-8'; options.compilerArgs << '-parameters' }}
@@ -368,16 +432,19 @@ def build_forgelike(loader, mc, defines, out):
     os.makedirs(classes)
     srcs = [os.path.join(r, f) for r, _, fs in os.walk(jdir) for f in fs if f.endswith(".java")]
     argfile = os.path.join(wdir, "javac.args")
-    open(argfile, "w").write("\n".join(["-cp", ":".join(cp), "-d", classes, "--release", str(java_release(mc)), "-encoding", "UTF-8",
-                                        "-g", "-parameters", "-nowarn", "-proc:none", "-Xlint:none"] + srcs))
+    # (an argument file: every argument in quotes with forward slashes - the path of the project may hold spaces, and a
+    # backslash is an escape there; the class path is joined the way this system joins it, ";" on Windows)
+    args = ["-cp", os.pathsep.join(cp), "-d", classes, "--release", str(java_release(mc)), "-encoding", "UTF-8",
+            "-g", "-parameters", "-nowarn", "-proc:none", "-Xlint:none"] + srcs
+    open(argfile, "w", encoding="utf-8").write("\n".join('"' + a.replace("\\", "/") + '"' for a in args))
     r = subprocess.run([os.path.join(JDK25, "bin", "javac"), "@" + argfile], capture_output=True, text=True)
     if r.returncode != 0:
         return False, r.stdout + r.stderr
-    if loader == "forge" and mcnum(mc) <= 12004:  # SRG runtime names
+    if loader == "forge" and mcnum(mc) <= 12004:  # SRG runtime names (--mixin: also what the mixins name - their targets and shadows)
         rem = os.path.join(wdir, "classes-srg.jar")
         tmpjar = os.path.join(wdir, "classes-named.jar")
         zipdir(classes, tmpjar)
-        r = subprocess.run(["java", "-jar", tiny_remapper(), tmpjar, rem, srg_tiny(mc), "named", "srg", mcjar] + [j for j in cp[1:]],
+        r = subprocess.run(["java", "-jar", tiny_remapper(), tmpjar, rem, srg_tiny(mc), "named", "srg", mcjar] + [j for j in cp[1:]] + ["--mixin"],
                            capture_output=True, text=True)
         if r.returncode != 0:
             return False, r.stdout + r.stderr
@@ -386,7 +453,7 @@ def build_forgelike(loader, mc, defines, out):
         zipfile.ZipFile(rem).extractall(classes)
     # jar
     manifest = (f"Manifest-Version: 1.0\nSpecification-Title: skywyrms\nSpecification-Vendor: pokato\nSpecification-Version: 1\n"
-                f"Implementation-Title: Skywyrms\nImplementation-Version: {props()['mod_version']}\nImplementation-Vendor: pokato\n\n")
+                f"Implementation-Title: Skywyrms\nImplementation-Version: {props()['mod_version']}\nImplementation-Vendor: pokato\nMixinConfigs: {MIXINS}\n\n")
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("META-INF/MANIFEST.MF", manifest)
         for base in (classes, rdir):

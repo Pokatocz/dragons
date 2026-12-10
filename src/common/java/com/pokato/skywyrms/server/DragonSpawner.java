@@ -261,7 +261,7 @@ public final class DragonSpawner {
       } else if (biome.is(BiomeTags.IS_NETHER)) {
          return List.of(DragonKind.EMBER);
       } else {
-         List<DragonKind> options = new ArrayList<>(3);
+         List<DragonKind> options = new ArrayList<>(4);
          if (biome.is(BiomeTags.IS_BADLANDS) || biome.is(BiomeTags.IS_SAVANNA) || biome.is(Biomes.DESERT)) {
             options.add(DragonKind.EMBER);
          }
@@ -292,6 +292,14 @@ public final class DragonSpawner {
 
          if (biome.is(BiomeTags.IS_OCEAN) || biome.is(BiomeTags.IS_DEEP_OCEAN) || biome.is(BiomeTags.IS_BEACH) || biome.is(BiomeTags.IS_RIVER)) {
             options.add(DragonKind.TIDE);
+         }
+
+         if (biome.is(BiomeTags.IS_MOUNTAIN) || biome.is(BiomeTags.IS_BADLANDS) || biome.is(Biomes.STONY_SHORE) || biome.is(Biomes.DRIPSTONE_CAVES)) {
+            options.add(DragonKind.STONE);
+         }
+
+         if (biome.is(BiomeTags.IS_MOUNTAIN) || biome.is(BiomeTags.IS_HILL) || biome.is(Biomes.MEADOW) || biome.is(Biomes.CHERRY_GROVE)) {
+            options.add(DragonKind.GALE);
          }
 
          return options;

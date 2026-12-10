@@ -22,7 +22,9 @@ import net.fabricmc.fabric.api.client.rendering.v1.EntityModelLayerRegistry;
 //#else
 import net.fabricmc.fabric.api.client.particle.v1.ParticleProviderRegistry;
 //#endif
+//#if MC < 260400
 import net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry;
+//#endif
 //#if MC >= 260100
 import net.fabricmc.fabric.api.client.rendering.v1.ModelLayerRegistry;
 //#elif MC < 12005
@@ -42,7 +44,17 @@ public class SkywyrmsFabricClient implements ClientModInitializer {
          ClientPlayNetworking.send(AbilityPayload.ID, buf);
       };
       //#endif
+      //#if MC >= 260400
+      // 26.4: the game keeps the renderers in a registry of its own, by the entity type's id (Fabric API has no
+      // registry of its own for them any more)
+      SkywyrmsClient.registerRenderers(new SkywyrmsClient.RendererRegistrar() {
+         public <T extends net.minecraft.world.entity.Entity> void register(net.minecraft.world.entity.EntityType<? extends T> type, net.minecraft.client.renderer.entity.EntityRendererProvider<T> provider) {
+            net.minecraft.core.Registry.register(net.minecraft.client.core.registries.BuiltInClientRegistries.ENTITY_RENDERER, net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.getKey(type), provider);
+         }
+      });
+      //#else
       SkywyrmsClient.registerRenderers(EntityRendererRegistry::register);
+      //#endif
       //#if MC < 260100
       ClientParticles.register((type, factory) -> ParticleFactoryRegistry.getInstance().register(type, factory::apply));
       ModModelLayers.register((location, definition) -> EntityModelLayerRegistry.registerModelLayer(location, definition::get));

@@ -29,6 +29,8 @@ public final class ModConfig {
    public float spawnChance = 0.12F;
    public int spawnSpacing = 96;
    public boolean breathAffectsBlocks = true;
+   // 2.0: the Stone Wyrm's boulder breaks soft and brittle blocks where it lands (glass, leaves, ice, snow, dirt, sand, wood)
+   public boolean boulderBreaksBlocks = true;
    public float eggHatchMinutes = 15.0F;
    public float babyGrowMinutes = 40.0F;
    public float wildHybridChance = 0.08F;
@@ -61,9 +63,11 @@ public final class ModConfig {
    public boolean wildDespawn = false;
    // 1.3.0
    public int wanderRadius = 20;
+   // 2.0: client side - false turns off the glowing eyes and markings of dragons and eggs (some shader packs make the whole dragon glow)
+   public boolean dragonGlow = true;
    private static ModConfig instance;
 
-   public static final String[] ABILITY_IDS = {"fire_breath", "frost_breath", "lightning", "venom_spit", "void_blink", "tidal_jet"};
+   public static final String[] ABILITY_IDS = {"fire_breath", "frost_breath", "lightning", "venom_spit", "void_blink", "tidal_jet", "boulder", "gale_breath"};
 
    private ModConfig() {
       for (String id : ABILITY_IDS) {
@@ -162,6 +166,7 @@ public final class ModConfig {
       c.spawnChance = number(json, "spawnChance", c.spawnChance, 0.0F, 1.0F);
       c.spawnSpacing = Math.round(number(json, "spawnSpacing", c.spawnSpacing, 16, Integer.MAX_VALUE));
       c.breathAffectsBlocks = bool(json, "breathAffectsBlocks", c.breathAffectsBlocks);
+      c.boulderBreaksBlocks = bool(json, "boulderBreaksBlocks", c.boulderBreaksBlocks);
       c.eggHatchMinutes = number(json, "eggHatchMinutes", c.eggHatchMinutes, 0.1F, 1000.0F);
       c.babyGrowMinutes = number(json, "babyGrowMinutes", c.babyGrowMinutes, 0.1F, 1000.0F);
       c.wildHybridChance = number(json, "wildHybridChance", c.wildHybridChance, 0.0F, 1.0F);
@@ -196,6 +201,7 @@ public final class ModConfig {
       c.hostileTamable = bool(json, "hostileTamable", true);
       c.wildDespawn = bool(json, "wildDespawn", false);
       c.wanderRadius = Math.round(number(json, "wanderRadius", c.wanderRadius, 6, 64));
+      c.dragonGlow = bool(json, "dragonGlow", true);
       return c;
    }
 
@@ -207,6 +213,7 @@ public final class ModConfig {
       out.addProperty("spawnChance", this.spawnChance);
       out.addProperty("spawnSpacing", this.spawnSpacing);
       out.addProperty("breathAffectsBlocks", this.breathAffectsBlocks);
+      out.addProperty("boulderBreaksBlocks", this.boulderBreaksBlocks);
       out.addProperty("eggHatchMinutes", this.eggHatchMinutes);
       out.addProperty("babyGrowMinutes", this.babyGrowMinutes);
       out.addProperty("wildHybridChance", this.wildHybridChance);
@@ -235,6 +242,7 @@ public final class ModConfig {
       out.addProperty("hostileTamable", this.hostileTamable);
       out.addProperty("wildDespawn", this.wildDespawn);
       out.addProperty("wanderRadius", this.wanderRadius);
+      out.addProperty("dragonGlow", this.dragonGlow);
       JsonObject h = new JsonObject();
       help(h, "items", "Item lists take item ids (\"minecraft:diamond\" or just \"diamond\") and tags (\"#minecraft:meat\"). An empty list [] keeps the default.");
       help(h, "tameItems", "Items that tame a wild adult dragon, e.g. [\"diamond\", \"emerald\", \"gold_ingot\"]. Default: meat (Tide Wyrm also fish).");
@@ -251,6 +259,7 @@ public final class ModConfig {
       help(h, "hostileTamable", "true (default): a hostile dragon can be tamed with its taming item like any wild dragon and then stops being hostile. false: hostile dragons can't be tamed.");
       help(h, "wildDespawn", "false (default): wild dragons never despawn. true: wild dragons despawn like other mobs when no player is near (at once beyond 128 blocks, now and then beyond 32). Tamed, named, leashed dragons and hatchlings never despawn.");
       help(h, "wanderRadius", "6-64, default 20: how far a tamed dragon told to roam walks and flies from the spot where you left it. Sneak + right-click a tamed dragon switches follow -> stay -> roam.");
+      help(h, "dragonGlow", "true (default): the eyes and markings of dragons and the cracks of eggs glow in the dark. false: no glow at all - use it if a shader pack or another mod makes the whole dragon glow or flicker. Client side.");
       help(h, "sneakFliesDown", "false (default): the sneak key (Left Shift) dismounts, also in the air. true: in the air the sneak key flies down and you only dismount on the ground or in water. In multiplayer set it on the server and in your own game.");
       help(h, "restart", "Changes take effect after restarting the game / server.");
       out.add("_help", h);

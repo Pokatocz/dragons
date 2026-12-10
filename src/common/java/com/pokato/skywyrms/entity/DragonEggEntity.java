@@ -298,6 +298,9 @@ public class DragonEggEntity extends Mob {
                level, pos, 2, state -> state.is(Blocks.OBSIDIAN) || state.is(Blocks.CRYING_OBSIDIAN) || state.is(Blocks.END_STONE) || state.is(Blocks.END_ROD)
             );
          case TIDE -> this.isInWater();
+         case STONE -> pos.getY() < 40
+            || this.near(level, pos, 1, state -> state.is(BlockTags.BASE_STONE_OVERWORLD) || state.is(Blocks.COBBLESTONE) || state.is(Blocks.COBBLED_DEEPSLATE));
+         case GALE -> pos.getY() >= 90 && level.canSeeSky(pos);
       };
    }
 
@@ -344,7 +347,12 @@ public class DragonEggEntity extends Mob {
          level.sendParticles(ParticleTypes.POOF, this.getX(), this.getY() + h, this.getZ(), 12, 0.3, 0.3, 0.3, 0.04);
          level.sendParticles(DragonEntity.elementParticle(g.body()), this.getX(), this.getY() + h, this.getZ(), 20, 0.35, 0.35, 0.35, 0.05);
          level.sendParticles(DragonEntity.elementParticle(g.blood()), this.getX(), this.getY() + h, this.getZ(), 12, 0.35, 0.35, 0.35, 0.05);
+         //#if MC >= 260400
+         // (26.4 has no snowball particle of its own: the pieces of the snowball item, as it draws them)
+         level.sendParticles(new net.minecraft.core.particles.ItemParticleOption(ParticleTypes.ITEM, Items.SNOWBALL), this.getX(), this.getY() + h, this.getZ(), 18, 0.25, 0.25, 0.25, 0.12);
+         //#else
          level.sendParticles(ParticleTypes.ITEM_SNOWBALL, this.getX(), this.getY() + h, this.getZ(), 18, 0.25, 0.25, 0.25, 0.12);
+         //#endif
          level.playSound(null, this.getX(), this.getY(), this.getZ(), ModSounds.get("egg.hatch"), SoundSource.NEUTRAL, 1.0F, 1.0F);
          baby.playSound(ModSounds.voice(g.body(), ModSounds.Voice.BABY), 1.0F, 1.1F);
          ServerPlayer player = this.owner == null ? null : level.getServer().getPlayerList().getPlayer(this.owner);
