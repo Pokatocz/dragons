@@ -64,6 +64,9 @@ public class DragonRig3Layer extends RenderLayer<DragonEntity, DragonModel> {
    /** by the dragon's blood (DragonKind.ordinal()): its own kind, or as a hybrid the colours of its other parent */
    private final RenderType[] body;
    private final RenderType[] glow;
+   /** the glow textures by blood, and which quads have anything that glows in them (found in the texture when first drawn) */
+   private final String[] glowTexture;
+   private final int[][] glowQuads;
    /** the texture of the gear (saddle, armor, saddlebags), one per tier of armor */
    private final RenderType[] gear;
    private final int vertexCount;
@@ -72,6 +75,10 @@ public class DragonRig3Layer extends RenderLayer<DragonEntity, DragonModel> {
    private final float[][] skinPoints;
    private final Vector3f tmp = new Vector3f();
    private final Vector3f tmp2 = new Vector3f();
+   /** the pose stack's matrices where the dragon is drawn in this frame, and a bone's matrix with it */
+   private final Matrix4f view = new Matrix4f();
+   private final org.joml.Matrix3f viewNormal = new org.joml.Matrix3f();
+   private final Matrix4f boneView = new Matrix4f();
    /** how far each wing skin bulges in this frame (from the dragon's Rig3Frame) */
    private final float[] skinBulge = new float[2];
    /** the seat's bone in the standing dragon, turned back (to find how far a pose turns it), and two quaternions to work with */
@@ -97,6 +104,8 @@ public class DragonRig3Layer extends RenderLayer<DragonEntity, DragonModel> {
     * were before, without a memory - to compare the two.
     */
    private static final boolean SPRINGS = !"off".equals(System.getProperty("skywyrms.rig3.springs"));
+   /** -Dskywyrms.rig3.glow=all draws the glow over every quad, as up to 2.0.0 - to compare */
+   private static final boolean GLOW_ALL = "all".equals(System.getProperty("skywyrms.rig3.glow"));
    /** the guard against snaps (Rig3Frame). -Dskywyrms.rig3.guard=off draws every bone exactly where the clips put it - to compare. */
    private static final boolean GUARD = !"off".equals(System.getProperty("skywyrms.rig3.guard"));
 
@@ -124,9 +133,36 @@ public class DragonRig3Layer extends RenderLayer<DragonEntity, DragonModel> {
       int guardedSeen;
       /** the age scale it was posed at in the frame before */
       float scaleWas = Float.NaN;
+      /** the arrays its vertices are written into: the body, what it wears, what glows */
+      final Ring bodyRing = new Ring();
+      final Ring gearRing = new Ring();
+      final Ring glowRing = new Ring();
 
       Runtime(Rig3Data data) {
          this.frame = new com.pokato.skywyrms.rig3.Rig3Frame(data);
+      }
+   }
+
+   /**
+    * 2.0.1: three arrays for a frame's vertices, taken in turn. Up to 2.0.0 every frame of every dragon had a new one
+    * (9000 vertices, a third of a megabyte): 16 dragons in sight, about 700 MB a second for the garbage collector, which
+    * then stopped the game for a few milliseconds several times a second (measured in the game). An array
+    * cannot be written again in the very next frame: since 1.21.9 the game draws what a layer hands it later, and a
+    * dragon may be drawn twice in a frame (a shadow pass of a shader pack); by the third time round its vertices have
+    * long been drawn.
+    */
+   private static final class Ring {
+      private final float[][] slots = new float[3][];
+      private int next;
+
+      float[] take(int floats) {
+         int i = this.next;
+         this.next = (i + 1) % this.slots.length;
+         float[] a = this.slots[i];
+         if (a == null || a.length < floats) {
+            a = this.slots[i] = new float[floats];
+         }
+         return a;
       }
    }
 
@@ -148,11 +184,14 @@ public class DragonRig3Layer extends RenderLayer<DragonEntity, DragonModel> {
       DragonKind[] bloods = DragonKind.values();
       this.body = new RenderType[bloods.length];
       this.glow = new RenderType[bloods.length];
+      this.glowTexture = new String[bloods.length];
+      this.glowQuads = new int[bloods.length][];
       for (DragonKind blood : bloods) {
          // a hybrid has the body of this kind in the colours of the other one (as in 1.x: hybrid/<body>_<blood>)
          String name = blood == kind ? kind.id() : "hybrid/" + kind.element() + "_" + blood.element();
          this.body[blood.ordinal()] = cutout("textures/entity/rig3/" + name + ".png");
-         this.glow[blood.ordinal()] = eyes("textures/entity/rig3/" + name + "_glow.png");
+         this.glowTexture[blood.ordinal()] = "textures/entity/rig3/" + name + "_glow.png";
+         this.glow[blood.ordinal()] = eyes(this.glowTexture[blood.ordinal()]);
       }
       String[] tiers = com.pokato.skywyrms.item.DragonArmorItem.NAMES;
       this.gear = new RenderType[tiers.length];
@@ -295,8 +334,6 @@ public class DragonRig3Layer extends RenderLayer<DragonEntity, DragonModel> {
       }
       com.pokato.skywyrms.rig3.Rig3Points.DRAWN.put(state.entityId, rt.drawn);
       this.seatRider(state, rt);
-      float[] v = this.vertices();
-      int n = this.vertexCount;
       poseStack.pushPose();
       // Blockbench space (+Y up, ground y 0) -> the model space of the game (y down, ground 1.501 below the origin)
       float f = this.data.scale / this.kind.scale() / 16.0F;
@@ -309,22 +346,40 @@ public class DragonRig3Layer extends RenderLayer<DragonEntity, DragonModel> {
       //#endif
       // (A dragon under a potion of invisibility: like every invisible creature of the game it is not drawn, but what it
       // wears is. This layer is the whole dragon, so it has to ask - the game only leaves out the model, not the layers.)
+      // 2.0.1: the vertices are written where the game draws them (the pose stack's matrix of this moment taken into each
+      // bone's matrix), so that the game does not turn every one of them once more - a third of the time it took
+      PoseStack.Pose last = poseStack.last();
+      this.view.set(last.pose());
+      this.viewNormal.set(last.normal());
+      float[] v = this.vertices(rt.bodyRing.take(this.vertexCount * VERTEX));
+      int n = this.vertexCount;
       boolean seen = !state.isInvisible;
       if (seen) {
          send(poseStack, sink, this.body[state.blood.ordinal()], v, n, light, overlay);
       }
       if (this.data.gear != null && (a.saddled || state.armorTier > 0 || state.bags)) {
          // saddle, armor and saddlebags: boxes on the dragon's own bones, in the texture of the armor's tier
-         float[] g = this.gearVertices(a.saddled, state.armorTier > 0, state.bags);
-         if (g != null) {
-            int gn = g.length / VERTEX;
+         int gn = this.gearCount(a.saddled, state.armorTier > 0, state.bags);
+         if (gn > 0) {
+            float[] g = this.gearVertices(a.saddled, state.armorTier > 0, state.bags, rt.gearRing.take(gn * VERTEX));
             int tier = Math.max(0, Math.min(this.gear.length - 1, state.armorTier - 1));
             send(poseStack, sink, this.gear[tier], g, gn, light, overlay);
          }
       }
       if (seen && ModConfig.get().dragonGlow) {
-         int g = this.glowCount;
-         send(poseStack, sink, this.glow[state.blood.ordinal()], v, g, FULL_BRIGHT, OverlayTexture.NO_OVERLAY);
+         // 2.0.1: only the quads that have something glowing in them (4 to 153 of more than 2000; up to 2.0.0 all of them
+         // were drawn a second time, and as the glow is see-through the game sorted all of them by distance in every frame)
+         int[] lit = GLOW_ALL ? null : this.glowQuads(state.blood, v);
+         if (lit == null) {
+            send(poseStack, sink, this.glow[state.blood.ordinal()], v, this.glowCount, FULL_BRIGHT, OverlayTexture.NO_OVERLAY);
+         } else if (lit.length > 0) {
+            int quad = 4 * VERTEX;
+            float[] g = rt.glowRing.take(lit.length * quad);
+            for (int i = 0; i < lit.length; i++) {
+               System.arraycopy(v, lit[i] * quad, g, i * quad, quad);
+            }
+            send(poseStack, sink, this.glow[state.blood.ordinal()], g, lit.length * 4, FULL_BRIGHT, OverlayTexture.NO_OVERLAY);
+         }
       }
       poseStack.popPose();
    }
@@ -567,28 +622,26 @@ public class DragonRig3Layer extends RenderLayer<DragonEntity, DragonModel> {
       PAWS.put(state.entityId, out);
    }
 
+   /** the vertices as they are (already where the pose stack had the dragon when it was handed over: `pose` is that one) */
    private static void emit(PoseStack.Pose pose, VertexConsumer buffer, float[] v, int count, int light, int overlay) {
       //#if MC >= 12100
       for (int i = 0; i < count; i++) {
          int k = i * VERTEX;
-         buffer.addVertex(pose, v[k], v[k + 1], v[k + 2]).setColor(-1).setUv(v[k + 3], v[k + 4]).setOverlay(overlay).setLight(light)
-            .setNormal(pose, v[k + 5], v[k + 6], v[k + 7]);
+         buffer.addVertex(v[k], v[k + 1], v[k + 2]).setColor(-1).setUv(v[k + 3], v[k + 4]).setOverlay(overlay).setLight(light)
+            .setNormal(v[k + 5], v[k + 6], v[k + 7]);
       }
       //#else
-      // (before 1.21 a vertex is written piece by piece in the order of the format and closed by hand; the normal is
-      // turned here, because 1.20.5 changed what `normal` takes)
-      Vector3f normal = new Vector3f();
+      // (before 1.21 a vertex is written piece by piece in the order of the format and closed by hand)
       for (int i = 0; i < count; i++) {
          int k = i * VERTEX;
-         pose.normal().transform(v[k + 5], v[k + 6], v[k + 7], normal);
-         buffer.vertex(pose.pose(), v[k], v[k + 1], v[k + 2]).color(255, 255, 255, 255).uv(v[k + 3], v[k + 4]).overlayCoords(overlay).uv2(light)
-            .normal(normal.x, normal.y, normal.z).endVertex();
+         buffer.vertex(v[k], v[k + 1], v[k + 2]).color(255, 255, 255, 255).uv(v[k + 3], v[k + 4]).overlayCoords(overlay).uv2(light)
+            .normal(v[k + 5], v[k + 6], v[k + 7]).endVertex();
       }
       //#endif
    }
 
-   /** the gear the dragon wears in this frame (the sets asked for), posed like the body: its vertices, or null for none */
-   private float[] gearVertices(boolean saddle, boolean armor, boolean bags) {
+   /** how many vertices the gear the dragon wears in this frame has (the sets asked for) */
+   private int gearCount(boolean saddle, boolean armor, boolean bags) {
       boolean[] on = {saddle, armor, bags};
       int count = 0;
       for (int s = 0; s < on.length; s++) {
@@ -598,10 +651,12 @@ public class DragonRig3Layer extends RenderLayer<DragonEntity, DragonModel> {
             }
          }
       }
-      if (count == 0) {
-         return null;
-      }
-      float[] out = new float[count * VERTEX];
+      return count;
+   }
+
+   /** the gear the dragon wears in this frame (the sets asked for), posed like the body, written into `out` */
+   private float[] gearVertices(boolean saddle, boolean armor, boolean bags, float[] out) {
+      boolean[] on = {saddle, armor, bags};
       int o = 0;
       for (int s = 0; s < on.length; s++) {
          if (on[s]) {
@@ -611,14 +666,83 @@ public class DragonRig3Layer extends RenderLayer<DragonEntity, DragonModel> {
       return out;
    }
 
-   /** the quads of every bone, moved by the bone's matrix of this pose, written into `out` from `o` on; returns where it ended */
+   /** which quads of the first glowCount vertices have anything that glows in them (null: all of them) */
+   private int[] glowQuads(DragonKind blood, float[] v) {
+      int b = blood.ordinal();
+      if (this.glowQuads[b] == null) {
+         this.glowQuads[b] = litQuads(this.glowTexture[b], v, this.glowCount / 4);
+      }
+      return this.glowQuads[b].length == 1 && this.glowQuads[b][0] < 0 ? null : this.glowQuads[b];
+   }
+
+   /**
+    * The quads whose part of the texture (the rectangle round their corners' UVs) has a pixel that is not see-through
+    * and not black - the glow is added to what is under it, so black adds nothing either. Read from the texture the game
+    * has (a resource pack's too), once a layer (the layers are made anew when the resources are reloaded). When it cannot
+    * be read: {-1}, all of them, as up to 2.0.0.
+    */
+   private static int[] litQuads(String texture, float[] v, int quads) {
+      try (java.io.InputStream in = Minecraft.getInstance().getResourceManager().getResource(Skywyrms.id(texture)).orElseThrow().open();
+           com.mojang.blaze3d.platform.NativeImage image = com.mojang.blaze3d.platform.NativeImage.read(in)) {
+         int w = image.getWidth();
+         int h = image.getHeight();
+         int[] lit = new int[quads];
+         int n = 0;
+         for (int q = 0; q < quads; q++) {
+            float u0 = Float.MAX_VALUE;
+            float u1 = -Float.MAX_VALUE;
+            float v0 = Float.MAX_VALUE;
+            float v1 = -Float.MAX_VALUE;
+            for (int c = 0; c < 4; c++) {
+               int k = (q * 4 + c) * VERTEX;
+               u0 = Math.min(u0, v[k + 3]);
+               u1 = Math.max(u1, v[k + 3]);
+               v0 = Math.min(v0, v[k + 4]);
+               v1 = Math.max(v1, v[k + 4]);
+            }
+            int x0 = Mth.clamp(Mth.floor(u0 * w), 0, w - 1);
+            int x1 = Mth.clamp(Math.max(x0 + 1, Mth.ceil(u1 * w)), 1, w);
+            int y0 = Mth.clamp(Mth.floor(v0 * h), 0, h - 1);
+            int y1 = Mth.clamp(Math.max(y0 + 1, Mth.ceil(v1 * h)), 1, h);
+            boolean glows = false;
+            for (int y = y0; y < y1 && !glows; y++) {
+               for (int x = x0; x < x1 && !glows; x++) {
+                  //#if MC >= 12102
+                  int px = image.getPixel(x, y);
+                  //#else
+                  int px = image.getPixelRGBA(x, y);
+                  //#endif
+                  glows = (px >>> 24) != 0 && (px & 0xFFFFFF) != 0; // (alpha is the top byte in both orders, ARGB and ABGR)
+               }
+            }
+            if (glows) {
+               lit[n++] = q;
+            }
+         }
+         return java.util.Arrays.copyOf(lit, n);
+      } catch (Throwable t) {
+         Skywyrms.LOGGER.warn("Dragons: cannot read {} ({}), all of the dragon is drawn with it", texture, t.toString());
+         return new int[]{-1};
+      }
+   }
+
+   /**
+    * the quads of every bone, moved by the bone's matrix of this pose and then by the pose stack's (view), written into
+    * `out` from `o` on; returns where it ended. The normals as the game turned them up to 2.0.0: by the pose stack's
+    * normal matrix, made one long.
+    */
    private int quadVertices(float[][] quads, float[] out, int o) {
       Vector3f p = this.tmp;
       for (int b = 0; b < quads.length; b++) {
          float[] q = quads[b];
-         Matrix4f m = this.pose.world[b];
+         if (q.length == 0) {
+            continue;
+         }
+         Matrix4f world = this.pose.world[b];
+         Matrix4f m = this.boneView.set(this.view).mul(world);
          for (int k = 0; k < q.length; k += Rig3Data.QUAD) {
-            m.transformDirection(q[k + 20], q[k + 21], q[k + 22], p);
+            world.transformDirection(q[k + 20], q[k + 21], q[k + 22], p);
+            this.viewNormal.transform(p).normalize();
             float nx = p.x;
             float ny = p.y;
             float nz = p.z;
@@ -639,9 +763,8 @@ public class DragonRig3Layer extends RenderLayer<DragonEntity, DragonModel> {
       return o;
    }
 
-   /** every vertex of this frame in Blockbench space: the quads of all bones, then the wing skins (triangles as quads) */
-   private float[] vertices() {
-      float[] out = new float[this.vertexCount * VERTEX];
+   /** every vertex of this frame in Blockbench space, written into `out`: the quads of all bones, then the wing skins (triangles as quads) */
+   private float[] vertices(float[] out) {
       int o = this.quadVertices(this.data.quads, out, 0);
       Vector3f p = this.tmp;
       int skinsFrom = o;
@@ -672,16 +795,18 @@ public class DragonRig3Layer extends RenderLayer<DragonEntity, DragonModel> {
             if (ny < 0.0F) {
                len = -len; // the skin is lit as if seen from above on both sides
             }
+            this.viewNormal.transform(nx / len, ny / len, nz / len, this.tmp2).normalize();
             for (int corner = 0; corner < 4; corner++) {
                int i = corner == 0 ? a : corner == 1 ? b : c;
-               out[o++] = pts[i * 3];
-               out[o++] = pts[i * 3 + 1];
-               out[o++] = pts[i * 3 + 2];
+               this.view.transformPosition(pts[i * 3], pts[i * 3 + 1], pts[i * 3 + 2], p);
+               out[o++] = p.x;
+               out[o++] = p.y;
+               out[o++] = p.z;
                out[o++] = skin.uv[i * 2];
                out[o++] = skin.uv[i * 2 + 1];
-               out[o++] = nx / len;
-               out[o++] = ny / len;
-               out[o++] = nz / len;
+               out[o++] = this.tmp2.x;
+               out[o++] = this.tmp2.y;
+               out[o++] = this.tmp2.z;
             }
          }
       }

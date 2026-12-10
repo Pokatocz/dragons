@@ -244,6 +244,8 @@ public final class ModConfig {
       out.addProperty("wanderRadius", this.wanderRadius);
       out.addProperty("dragonGlow", this.dragonGlow);
       JsonObject h = new JsonObject();
+      // 2.0.1: there was no word on spawning, and a player read spawnChance 0.12 as 0.12 % (10 Dec)
+      help(h, "spawning", "naturalSpawning (default true), spawnIntervalTicks (default 400 = 20 seconds) and spawnChance (0 to 1, default 0.12 = 12 %): every spawnIntervalTicks each player has a spawnChance chance that one wild dragon appears 40-90 blocks away, in a biome its kind lives in - with the defaults about one every 3 minutes. spawnSpacing (default 96): not within that many blocks of another wild dragon. Fewer dragons: a lower spawnChance (0.03 = four times fewer) or a longer spawnIntervalTicks. Wild dragons stay unless wildDespawn is true.");
       help(h, "items", "Item lists take item ids (\"minecraft:diamond\" or just \"diamond\") and tags (\"#minecraft:meat\"). An empty list [] keeps the default.");
       help(h, "tameItems", "Items that tame a wild adult dragon, e.g. [\"diamond\", \"emerald\", \"gold_ingot\"]. Default: meat (Tide Wyrm also fish).");
       help(h, "tameChance", "Chance per item that the dragon is tamed (0..1). Default 0.333.");
