@@ -5,7 +5,7 @@ A Minecraft mod: tame, saddle, ride and breed eight elemental dragons – fire, 
 **Download:** [CurseForge – Dragons](https://www.curseforge.com/minecraft/mc-mods/dragonss)
 
 - **Loaders:** Fabric (with Fabric API), Forge, NeoForge
-- **Minecraft:** 1.20 – 1.20.6, 1.21 – 1.21.11, 26.1 – 26.4 (70 jars, one per loader and version; 26.4 on Fabric and the NeoForge beta - Forge has no 26.4 yet)
+- **Minecraft:** 1.20 – 1.20.6, 1.21 – 1.21.11, 26.1 – 26.4 (71 jars, one per loader and version; Forge and NeoForge 26.4 as beta - their first builds for 26.4)
 - **Mod id:** `skywyrms`
 
 ## Features
