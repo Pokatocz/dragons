@@ -160,15 +160,17 @@ public final class Fx {
       }
    }
 
+   // 2.0.3 (11 Dec: the breaths should be mightier): every breath half as dense again, wider, its puffs bigger, and
+   // as long as it reaches - the breath hits 20 blocks out (DragonAbilities.BREATH_RANGE); the fire used to end at 10-15.
    private static void fire(ClientLevel level, RandomSource r, Vec3 m, Vec3 dir, Vec3 carry) {
-      flash(level, m, 1.1F, 1.6F, 2, 0xFFE7A0, 0xFF9A24, 0.45F);
+      flash(level, m, 1.5F, 2.4F, 2, 0xFFE7A0, 0xFF9A24, 0.55F);
 
-      for (int i = n(r, 2); i > 0; i--) {     // the white-hot core
+      for (int i = n(r, 3); i > 0; i--) {     // the white-hot core
          add(
             p(level, FX_GLOW, m)
-               .vel(jet(dir, r, 0.03, 1.5 + r.nextDouble() * 0.5).add(carry))
-               .life(7 + r.nextInt(4))
-               .size(0.4F, 1.4F)
+               .vel(jet(dir, r, 0.03, 1.6 + r.nextDouble() * 0.6).add(carry))
+               .life(8 + r.nextInt(4))
+               .size(0.55F, 2.0F)
                .rgb(0xFFF2B0, 0xFFB030, 0xFF6A10)
                .alpha(0.6F, 0.0F, 0.35F)
                .drag(0.93F)
@@ -178,13 +180,13 @@ public final class Fx {
 
       // The flames have a body of their own. They used to be light only, added to what is behind them - and light added
       // to a bright sky is white on white: from the saddle, with the sky ahead, there was no fire, only its smoke.
-      for (int i = n(r, 9); i > 0; i--) {     // tongues of flame, yellow to red
-         Vec3 v = jet(dir, r, 0.1, 1.0 + r.nextDouble() * 0.75).add(carry);
+      for (int i = n(r, 14); i > 0; i--) {    // tongues of flame, yellow to red
+         Vec3 v = jet(dir, r, 0.13, 1.15 + r.nextDouble() * 0.9).add(carry);
          add(
             p(level, FX_FLAME, m.add(v.scale(r.nextDouble())))
                .vel(v)
-               .life(11 + r.nextInt(8))
-               .size(f(r, 0.45F, 0.75F), f(r, 1.8F, 2.7F))
+               .life(13 + r.nextInt(9))
+               .size(f(r, 0.6F, 1.0F), f(r, 2.6F, 3.8F))
                .rgb(0xFFE070, 0xFF8A1C, 0xC02000)
                .alpha(0.7F, 0.08F, 0.45F)
                .drag(0.92F)
@@ -197,12 +199,12 @@ public final class Fx {
 
       // The far half of the jet rolls: puffs of fire that darken into smoke. They make the fire as wide as a dragon's
       // fire should be - and wider than the dragon's own head, which hides a thin jet from the one who rides it.
-      for (int i = n(r, 2.5); i > 0; i--) {
+      for (int i = n(r, 4); i > 0; i--) {
          add(
-            p(level, FX_SMOKE, m.add(jet(dir, r, 0.12, 3.5 + r.nextDouble() * 6.5)))
-               .vel(jet(dir, r, 0.16, 0.5 + r.nextDouble() * 0.35).add(carry))
-               .life(12 + r.nextInt(8))
-               .size(f(r, 0.7F, 1.0F), f(r, 2.0F, 2.8F))
+            p(level, FX_SMOKE, m.add(jet(dir, r, 0.15, 3.5 + r.nextDouble() * 11.0)))
+               .vel(jet(dir, r, 0.18, 0.5 + r.nextDouble() * 0.4).add(carry))
+               .life(14 + r.nextInt(10))
+               .size(f(r, 1.0F, 1.4F), f(r, 3.0F, 4.2F))
                .rgb(0xFFC040, 0xF05A12, 0x4A2218)
                .alpha(0.55F, 0.15F, 0.5F)
                .drag(0.93F)
@@ -214,13 +216,13 @@ public final class Fx {
          );
       }
 
-      for (int i = n(r, 3); i > 0; i--) {     // and their light, on top of that
-         Vec3 v = jet(dir, r, 0.08, 1.0 + r.nextDouble() * 0.75).add(carry);
+      for (int i = n(r, 4); i > 0; i--) {     // and their light, on top of that
+         Vec3 v = jet(dir, r, 0.1, 1.15 + r.nextDouble() * 0.9).add(carry);
          add(
             p(level, FX_FLAME, m.add(v.scale(r.nextDouble())))
                .vel(v)
-               .life(10 + r.nextInt(6))
-               .size(f(r, 0.45F, 0.75F), f(r, 1.6F, 2.3F))
+               .life(12 + r.nextInt(7))
+               .size(f(r, 0.6F, 1.0F), f(r, 2.3F, 3.3F))
                .rgb(0xFFD060, 0xFF7A14, 0xB81800)
                .alpha(0.4F, 0.08F, 0.45F)
                .drag(0.92F)
@@ -230,8 +232,8 @@ public final class Fx {
          );
       }
 
-      for (int i = n(r, 3); i > 0; i--) {     // embers drifting up
-         Vec3 at = m.add(dir.scale(1.0 + r.nextDouble() * 7.0));
+      for (int i = n(r, 5); i > 0; i--) {     // embers drifting up
+         Vec3 at = m.add(dir.scale(1.0 + r.nextDouble() * 12.0));
          add(
             p(level, FX_GLOW, at)
                .vel(jet(dir, r, 0.35, 0.4 + r.nextDouble() * 0.5).add(carry))
@@ -245,8 +247,8 @@ public final class Fx {
          );
       }
 
-      if (n(r, 0.45) > 0) {                   // dark smoke where the fire ends: thin, it veils the fire and does not hide it
-         Vec3 at = m.add(jet(dir, r, 0.1, 9.0 + r.nextDouble() * 6.0)).add(0.0, 0.4, 0.0);
+      if (n(r, 0.7) > 0) {                    // dark smoke where the fire ends: thin, it veils the fire and does not hide it
+         Vec3 at = m.add(jet(dir, r, 0.12, 13.0 + r.nextDouble() * 7.0)).add(0.0, 0.4, 0.0);
          // (a dragon that flies would be in its own smoke a second later, and its rider would see nothing: the faster it
          // goes, the sooner the smoke is gone)
          int life = (int)((30 + r.nextInt(14)) / (1.0 + 4.0 * carry.length()));
@@ -254,7 +256,7 @@ public final class Fx {
             p(level, FX_SMOKE, at)
                .vel(dir.x * 0.12, 0.08, dir.z * 0.12)
                .life(life)
-               .size(1.0F, 3.0F)
+               .size(1.4F, 4.2F)
                .rgb(0x46302A, 0x17120F) // (a warm dark: a neutral grey over yellow fire is olive green)
                .alpha(0.34F, 0.25F, 0.4F)
                .drag(0.96F)
@@ -266,14 +268,14 @@ public final class Fx {
    }
 
    private static void frost(ClientLevel level, RandomSource r, Vec3 m, Vec3 dir, Vec3 carry) {
-      flash(level, m, 0.9F, 1.4F, 2, 0xE8FBFF, 0x7FD4FF, 0.4F);
+      flash(level, m, 1.3F, 2.1F, 2, 0xE8FBFF, 0x7FD4FF, 0.5F);
 
       for (int i = n(r, 3); i > 0; i--) {     // the cold light at the heart of it
          add(
             p(level, FX_GLOW, m)
-               .vel(jet(dir, r, 0.04, 1.4 + r.nextDouble() * 0.6).add(carry))
-               .life(8 + r.nextInt(5))
-               .size(0.4F, 1.5F)
+               .vel(jet(dir, r, 0.04, 1.5 + r.nextDouble() * 0.7).add(carry))
+               .life(9 + r.nextInt(5))
+               .size(0.55F, 2.1F)
                .rgb(0xFFFFFF, 0xBFEFFF, 0x4FB8FF)
                .alpha(0.6F, 0.0F, 0.35F)
                .drag(0.93F)
@@ -288,13 +290,13 @@ public final class Fx {
       // glow() - shards, water, drops, curls of wind. Left with a depth of its own it cuts its outline out of the mist
       // behind it (a dark rim around every shard). Plain are only the stone and slime cubes and what lies or stands on
       // the ground (marks, puddles, spikes, crowns).
-      for (int i = n(r, 8); i > 0; i--) {
-         Vec3 v = jet(dir, r, 0.06, 1.1 + r.nextDouble() * 0.7).add(carry);
+      for (int i = n(r, 12); i > 0; i--) {
+         Vec3 v = jet(dir, r, 0.09, 1.25 + r.nextDouble() * 0.85).add(carry);
          add(
             p(level, FX_SMOKE, m.add(v.scale(r.nextDouble())))
                .vel(v)
-               .life(10 + r.nextInt(6))
-               .size(f(r, 0.3F, 0.45F), f(r, 1.3F, 1.9F))
+               .life(12 + r.nextInt(8))
+               .size(f(r, 0.45F, 0.65F), f(r, 2.0F, 2.9F))
                .rgb(0xFFFFFF, 0xC9F0FF, 0x7CCBF5)
                .alpha(0.7F, 0.08F, 0.45F)
                .drag(0.92F)
@@ -307,14 +309,14 @@ public final class Fx {
 
       // mist rolls off its far half: thin, a veil over what is behind it (and the faster the dragon flies, the sooner
       // it is gone: it would be in its own mist a second later)
-      for (int i = n(r, 2.5); i > 0; i--) {
+      for (int i = n(r, 4); i > 0; i--) {
          add(
-            p(level, FX_SMOKE, m.add(jet(dir, r, 0.12, 3.0 + r.nextDouble() * 6.0)))
-               .vel(jet(dir, r, 0.16, 0.45 + r.nextDouble() * 0.3).add(carry))
-               .life(Math.max(5, (int) ((16 + r.nextInt(8)) / (1.0 + 4.0 * carry.length()))))
-               .size(f(r, 0.8F, 1.1F), f(r, 2.2F, 3.0F))
+            p(level, FX_SMOKE, m.add(jet(dir, r, 0.14, 3.5 + r.nextDouble() * 10.0)))
+               .vel(jet(dir, r, 0.18, 0.45 + r.nextDouble() * 0.35).add(carry))
+               .life(Math.max(5, (int) ((18 + r.nextInt(9)) / (1.0 + 4.0 * carry.length()))))
+               .size(f(r, 1.1F, 1.5F), f(r, 3.2F, 4.4F))
                .rgb(0xEAF8FF, 0xA9DCF5)
-               .alpha(0.3F, 0.2F, 0.4F)
+               .alpha(0.36F, 0.2F, 0.4F)
                .drag(0.93F)
                .roll(r.nextFloat() * TAU)
                .spin(f(r, -0.04F, 0.04F))
@@ -323,9 +325,9 @@ public final class Fx {
          );
       }
 
-      for (int i = n(r, 7); i > 0; i--) {     // shards of ice shot along the breath
-         Vec3 v = jet(dir, r, 0.08, 1.6 + r.nextDouble() * 0.7).add(carry);
-         float size = f(r, 0.3F, 0.55F);
+      for (int i = n(r, 11); i > 0; i--) {    // shards of ice shot along the breath
+         Vec3 v = jet(dir, r, 0.1, 1.8 + r.nextDouble() * 0.8).add(carry);
+         float size = f(r, 0.4F, 0.7F);
          add(
             p(level, FX_SHARD, m.add(v.scale(r.nextDouble())))
                .vel(v)
@@ -342,10 +344,10 @@ public final class Fx {
          );
       }
 
-      for (int i = n(r, 5); i > 0; i--) {     // glittering snow that hangs in the air
+      for (int i = n(r, 7); i > 0; i--) {     // glittering snow that hangs in the air
          Vec3 v = jet(dir, r, 0.25, 0.3 + r.nextDouble() * 0.4).add(carry);
          add(
-            p(level, FX_FLAKE, m.add(dir.scale(r.nextDouble() * 9.0)).add(ball(r).scale(0.4)))
+            p(level, FX_FLAKE, m.add(dir.scale(r.nextDouble() * 14.0)).add(ball(r).scale(0.7)))
                .vel(v)
                .life(24 + r.nextInt(17))
                .size(f(r, 0.12F, 0.2F), 0.05F)
@@ -362,16 +364,16 @@ public final class Fx {
 
    private static void tide(ClientLevel level, RandomSource r, Vec3 m, Vec3 dir, Vec3 carry) {
       for (int i = n(r, 3); i > 0; i--) {     // a faint shine so the jet shows in the dark too
-         add(p(level, FX_GLOW, m).vel(jet(dir, r, 0.02, 1.9 + r.nextDouble() * 0.3).add(carry)).life(9).size(0.5F, 0.9F).rgb(0x9FE0FF, 0x2F8FFF).alpha(0.3F, 0.0F, 0.4F).drag(0.97F).gravity(0.22F).glow());
+         add(p(level, FX_GLOW, m).vel(jet(dir, r, 0.02, 1.9 + r.nextDouble() * 0.3).add(carry)).life(10).size(0.7F, 1.3F).rgb(0x9FE0FF, 0x2F8FFF).alpha(0.3F, 0.0F, 0.4F).drag(0.97F).gravity(0.22F).glow());
       }
 
-      for (int i = n(r, 11); i > 0; i--) {    // the body of the jet: a solid column of blue water
-         Vec3 v = jet(dir, r, 0.022, 1.8 + r.nextDouble() * 0.4).add(carry);
+      for (int i = n(r, 16); i > 0; i--) {    // the body of the jet: a solid column of blue water
+         Vec3 v = jet(dir, r, 0.03, 1.8 + r.nextDouble() * 0.45).add(carry);
          add(
             p(level, FX_GLOW, m.add(v.scale(r.nextDouble())))
                .vel(v)
-               .life(8 + r.nextInt(4))
-               .size(0.5F, 0.9F)
+               .life(9 + r.nextInt(4))
+               .size(0.75F, 1.35F)
                .rgb(0xC8F2FF, 0x2F9BFF, 0x1560D0)
                .alpha(0.9F, 0.0F, 0.55F)
                .drag(0.97F)
@@ -381,11 +383,11 @@ public final class Fx {
          );
       }
 
-      flash(level, m, 0.7F, 1.1F, 2, 0xE8FAFF, 0x49B5FF, 0.3F);
+      flash(level, m, 1.0F, 1.6F, 2, 0xE8FAFF, 0x49B5FF, 0.4F);
 
-      for (int i = n(r, 14); i > 0; i--) {    // fast drops flung along and off it
-         Vec3 v = jet(dir, r, 0.05, 1.7 + r.nextDouble() * 0.6).add(carry);
-         float size = f(r, 0.4F, 0.65F);
+      for (int i = n(r, 20); i > 0; i--) {    // fast drops flung along and off it
+         Vec3 v = jet(dir, r, 0.065, 1.7 + r.nextDouble() * 0.7).add(carry);
+         float size = f(r, 0.5F, 0.8F);
          add(
             p(level, FX_DROP, m.add(v.scale(r.nextDouble())))
                .vel(v)
@@ -402,13 +404,13 @@ public final class Fx {
          );
       }
 
-      for (int i = n(r, 2); i > 0; i--) {     // white water around it
-         Vec3 v = jet(dir, r, 0.06, 1.3 + r.nextDouble() * 0.5).add(carry);
+      for (int i = n(r, 4); i > 0; i--) {     // white water around it
+         Vec3 v = jet(dir, r, 0.08, 1.3 + r.nextDouble() * 0.6).add(carry);
          add(
             p(level, FX_SMOKE, m.add(v.scale(r.nextDouble())))
                .vel(v)
-               .life(9 + r.nextInt(5))
-               .size(0.3F, 1.0F)
+               .life(10 + r.nextInt(6))
+               .size(0.45F, 1.6F)
                .rgb(0xFFFFFF, 0xA8E0FF)
                .alpha(0.5F, 0.1F, 0.3F)
                .drag(0.95F)
@@ -419,12 +421,12 @@ public final class Fx {
          );
       }
 
-      for (int i = n(r, 3); i > 0; i--) {     // foam winding around the jet
+      for (int i = n(r, 4); i > 0; i--) {     // foam winding around the jet
          add(
             p(level, FX_GLOW, m)
-               .helix(m, dir, carry, 1.9F, 0.97F, 0.2F, 1.0F, r.nextFloat() * TAU, 0.7F)
-               .life(10)
-               .size(0.24F, 0.1F)
+               .helix(m, dir, carry, 1.9F, 0.97F, 0.25F, 1.4F, r.nextFloat() * TAU, 0.7F)
+               .life(11)
+               .size(0.32F, 0.12F)
                .rgb(0xFFFFFF, 0xBFEFFF)
                .alpha(0.9F, 0.0F, 0.5F)
                .bright()
@@ -432,12 +434,12 @@ public final class Fx {
          );
       }
 
-      if (n(r, 0.7) > 0) {                    // spray hanging along the jet
+      for (int i = n(r, 1.3); i > 0; i--) {   // spray hanging along the jet
          add(
-            p(level, FX_SMOKE, m.add(jet(dir, r, 0.05, 4.0 + r.nextDouble() * 10.0)))
+            p(level, FX_SMOKE, m.add(jet(dir, r, 0.06, 4.0 + r.nextDouble() * 14.0)))
                .vel(dir.x * 0.1, 0.02, dir.z * 0.1)
-               .life(20)
-               .size(1.0F, 2.6F)
+               .life(22)
+               .size(1.4F, 3.6F)
                .rgb(0xDFF4FF, 0x9FD0F0)
                .alpha(0.2F, 0.2F, 0.4F)
                .roll(r.nextFloat() * TAU)
@@ -448,13 +450,15 @@ public final class Fx {
    }
 
    private static void gale(ClientLevel level, RandomSource r, Vec3 m, Vec3 dir, Vec3 carry) {
-      for (int i = n(r, 5); i > 0; i--) {     // the whirl: curls of wind circling the stream and widening
+      flash(level, m, 1.0F, 1.6F, 2, 0xFFFFFF, 0xDDEEFF, 0.3F);
+
+      for (int i = n(r, 7); i > 0; i--) {     // the whirl: curls of wind circling the stream and widening
          float omega = (r.nextBoolean() ? 1.0F : -1.0F) * f(r, 0.55F, 0.9F);
          add(
             p(level, FX_CURL, m)
-               .helix(m, dir, carry, f(r, 1.45F, 1.85F), 0.95F, 0.25F, f(r, 1.7F, 2.6F), r.nextFloat() * TAU, omega)
-               .life(13 + r.nextInt(6))
-               .size(0.55F, 1.6F)
+               .helix(m, dir, carry, f(r, 1.5F, 1.95F), 0.95F, 0.3F, f(r, 2.2F, 3.4F), r.nextFloat() * TAU, omega)
+               .life(15 + r.nextInt(6))
+               .size(0.75F, 2.3F)
                .rgb(0xFFFFFF, 0xDDEEFF)
                .alpha(0.7F, 0.15F, 0.45F)
                .roll(r.nextFloat() * TAU)
@@ -465,9 +469,9 @@ public final class Fx {
          );
       }
 
-      for (int i = n(r, 9); i > 0; i--) {     // straight lines of speed
-         Vec3 v = jet(dir, r, 0.075, 2.0 + r.nextDouble() * 0.7).add(carry);
-         float size = f(r, 0.5F, 0.8F);
+      for (int i = n(r, 14); i > 0; i--) {    // straight lines of speed
+         Vec3 v = jet(dir, r, 0.1, 2.0 + r.nextDouble() * 0.8).add(carry);
+         float size = f(r, 0.7F, 1.1F);
          add(
             p(level, FX_STREAK, m.add(v.scale(r.nextDouble() * 1.5)))
                .vel(v)
@@ -482,15 +486,15 @@ public final class Fx {
          );
       }
 
-      for (int i = n(r, 2); i > 0; i--) {     // thin haze
-         Vec3 v = jet(dir, r, 0.12, 1.2 + r.nextDouble() * 0.5).add(carry);
+      for (int i = n(r, 4); i > 0; i--) {     // thin haze
+         Vec3 v = jet(dir, r, 0.14, 1.25 + r.nextDouble() * 0.6).add(carry);
          add(
             p(level, FX_SMOKE, m.add(v.scale(r.nextDouble())))
                .vel(v)
-               .life(14 + r.nextInt(7))
-               .size(0.6F, 2.6F)
+               .life(16 + r.nextInt(8))
+               .size(0.9F, 3.8F)
                .rgb(0xFFFFFF, 0xE6F0FA)
-               .alpha(0.22F, 0.2F, 0.4F)
+               .alpha(0.28F, 0.2F, 0.4F)
                .drag(0.93F)
                .roll(r.nextFloat() * TAU)
                .bright()
@@ -504,7 +508,7 @@ public final class Fx {
    public static int duration(ModParticles.Style event, Vec3 a, Vec3 b) {
       double distance = a.distanceTo(b);
       return switch (event) {
-         case EV_BOLT_CAST -> 7;
+         case EV_BOLT_CAST -> 11;
          case EV_VENOM_CAST -> DragonAbilities.flightTicks(DragonKind.Ability.VENOM_SPIT, distance) + 1;
          case EV_BOULDER_CAST -> DragonAbilities.flightTicks(DragonKind.Ability.BOULDER, distance) + 1;
          default -> 1;
@@ -709,16 +713,32 @@ public final class Fx {
       add(p(level, FX_BOLT, from.add(d.scale(0.5))).mode(AXIS).axis(d.x, d.y, d.z).life(life).size(half * 1.7F, half * 1.7F).rgb(edge).alpha(alpha * 0.4F, 0.0F, 0.2F).frame(r).glow());
    }
 
+   // 2.0.3 (11 Dec: "the shots are weak" - little was seen to leave the mouth): what a dragon shoots now starts
+   // with a burst at its mouth, and the shot itself is bigger and leaves a trail.
    private static void boltCast(ClientLevel level, RandomSource r, Vec3 a, Vec3 b, int age) {
-      if (age == 0 || age == 3 || age == 5) {  // the bolt flickers: it is drawn again twice, each time on a new path
+      if (age == 0 || age == 2 || age == 4 || age == 7) {  // the bolt flickers: drawn again three times, each on a new path
          bolt(level, r, a, b, age == 0 ? 0.42 : 0.3, age == 0 ? 5 : 3, 0xFFFFFF, age == 0 ? 0xFFF27A : 0xBFE0FF, age == 0);
+      }
+
+      if (age < 10) {                          // the jaws crackle with what is left of it, less and less
+         for (int i = n(r, 5.0 - age * 0.4); i > 0; i--) {
+            float size = f(r, 0.6F, 1.1F);
+            add(p(level, FX_ARC, a.add(ball(r).scale(0.3 + r.nextDouble() * 0.5))).life(3 + r.nextInt(3)).size(size, size).rgb(0xFFFFFF, 0xFFF27A).alpha(1.0F, 0.0F, 0.4F).roll(r.nextFloat() * TAU).frame(r).glow());
+         }
       }
 
       if (age != 0) {
          return;
       }
 
-      flash(level, a, 1.6F, 3.0F, 3, 0xFFFFFF, 0xFFF27A, 0.8F);
+      flash(level, a, 2.4F, 4.5F, 4, 0xFFFFFF, 0xFFF27A, 0.9F);
+      add(p(level, FX_GLOW, a).life(12).size(1.6F, 0.5F).rgb(0xFFFFFF, 0xFFF27A).alpha(0.7F, 0.0F, 0.6F).glow());
+      Vec3 dir = b.subtract(a).normalize();
+
+      for (int i = n(r, 18); i > 0; i--) {    // sparks spat out of the mouth along the bolt
+         Vec3 v = jet(dir, r, 0.3, 0.5 + r.nextDouble() * 0.8);
+         add(p(level, FX_STREAK, a).vel(v).life(6 + r.nextInt(5)).size(f(r, 0.3F, 0.5F), 0.1F).rgb(0xFFFFFF, 0xFFF27A).drag(0.9F).mode(STREAK).glow());
+      }
       flash(level, b, 4.0F, 7.5F, 4, 0xFFFFFF, 0xBFE0FF, 0.95F);
       Vec3 floor = ground(level, b);
       Vec3 at = floor != null ? floor : b;
@@ -772,27 +792,34 @@ public final class Fx {
       double arc = 0.06 * distance + 0.25;
       if (age == 0) {
          Vec3 spin = ball(r);
-         float[] sizes = {0.22F, 0.16F, 0.13F, 0.1F};
+         float[] sizes = {0.38F, 0.28F, 0.24F, 0.2F, 0.17F};
 
          for (int i = 0; i < sizes.length; i++) {  // the glob: a few jelly cubes tumbling together
-            Vec3 off = i == 0 ? Vec3.ZERO : ball(r).scale(0.2);
+            Vec3 off = i == 0 ? Vec3.ZERO : ball(r).scale(0.32);
             add(p(level, FX_SLIME, a).mode(CUBE).path(a, b, arc).life(flight).size(sizes[i], sizes[i]).alpha(0.92F, 0.0F, 1.0F).axis(spin.x, spin.y, spin.z).tumble(0.45F).offset(off.x, off.y, off.z).bright());
          }
 
-         flash(level, a, 0.9F, 1.6F, 3, 0xE8FFB0, 0x6FE03A, 0.6F);
+         // and the poison's own light around it, all the way
+         add(p(level, FX_GLOW, a).path(a, b, arc).life(flight).size(1.2F, 1.0F).rgb(0xD8FF8A, 0x6FE03A).alpha(0.55F, 0.0F, 0.15F).glow());
+         flash(level, a, 1.4F, 2.6F, 3, 0xE8FFB0, 0x6FE03A, 0.75F);
          Vec3 dir = b.subtract(a).normalize();
 
-         for (int i = n(r, 8); i > 0; i--) {
-            add(p(level, FX_DROP, a).vel(jet(dir, r, 0.3, 0.3 + r.nextDouble() * 0.4)).life(8 + r.nextInt(5)).size(0.18F, 0.1F).rgb(0xD8FF8A, 0x5FCB2A).gravity(0.7F).mode(STREAK).frame(r).bright().soft());
+         for (int i = n(r, 18); i > 0; i--) {     // it is spat: a spray of venom out of the mouth
+            add(p(level, FX_DROP, a).vel(jet(dir, r, 0.22, 0.4 + r.nextDouble() * 0.5)).life(9 + r.nextInt(6)).size(f(r, 0.18F, 0.3F), 0.1F).rgb(0xD8FF8A, 0x5FCB2A).gravity(0.7F).mode(STREAK).frame(r).bright().soft());
+         }
+
+         for (int i = n(r, 4); i > 0; i--) {      // and a puff of its gas
+            add(p(level, FX_SMOKE, a.add(dir.scale(r.nextDouble() * 0.8))).vel(jet(dir, r, 0.3, 0.08 + r.nextDouble() * 0.1)).life(16 + r.nextInt(10)).size(0.6F, 2.2F).rgb(0xC8FF7A, 0x4E9F1F).alpha(0.42F, 0.1F, 0.5F).roll(r.nextFloat() * TAU).soft());
          }
       } else if (age < flight) {
          Vec3 at = pathPoint(a, b, arc, (double) age / flight);
 
-         for (int i = n(r, 2); i > 0; i--) {       // it drips on the way
-            add(p(level, FX_DROP, at.add(ball(r).scale(0.15))).vel(r.nextGaussian() * 0.03, -0.05, r.nextGaussian() * 0.03).life(8 + r.nextInt(5)).size(0.16F, 0.08F).rgb(0xD8FF8A, 0x5FCB2A).gravity(0.6F).mode(STREAK).frame(r).bright().soft());
+         for (int i = n(r, 3); i > 0; i--) {       // it drips on the way
+            add(p(level, FX_DROP, at.add(ball(r).scale(0.22))).vel(r.nextGaussian() * 0.03, -0.05, r.nextGaussian() * 0.03).life(9 + r.nextInt(5)).size(0.22F, 0.1F).rgb(0xD8FF8A, 0x5FCB2A).gravity(0.6F).mode(STREAK).frame(r).bright().soft());
          }
 
-         add(p(level, FX_GLOW, at).life(5).size(0.45F, 0.15F).rgb(0xC8FF7A, 0x5FCB2A).alpha(0.5F, 0.0F, 0.0F).glow());
+         add(p(level, FX_GLOW, at).life(7).size(0.8F, 0.2F).rgb(0xC8FF7A, 0x5FCB2A).alpha(0.55F, 0.0F, 0.0F).glow());
+         add(p(level, FX_SMOKE, at).vel(ball(r).scale(0.02)).life(12 + r.nextInt(6)).size(0.5F, 1.3F).rgb(0xC8FF7A, 0x4E9F1F).alpha(0.3F, 0.1F, 0.5F).roll(r.nextFloat() * TAU).soft());
       } else if (age == flight) {
          venomSplash(level, r, b);
       }
@@ -896,26 +923,36 @@ public final class Fx {
       double arc = 0.1 * distance + 0.8;
       if (age == 0) {
          Vec3 spin = ball(r);
-         float[] sizes = {0.42F, 0.3F, 0.26F, 0.22F, 0.2F, 0.16F};
-         double[][] offsets = {{0.0, 0.0, 0.0}, {0.36, 0.1, 0.05}, {-0.3, 0.16, -0.1}, {0.05, -0.32, 0.2}, {-0.1, 0.24, 0.3}, {0.2, 0.2, -0.32}};
+         float[] sizes = {0.67F, 0.48F, 0.42F, 0.35F, 0.32F, 0.26F};
+         double[][] offsets = {{0.0, 0.0, 0.0}, {0.58, 0.16, 0.08}, {-0.48, 0.26, -0.16}, {0.08, -0.5, 0.32}, {-0.16, 0.38, 0.48}, {0.32, 0.32, -0.5}};
 
          for (int i = 0; i < sizes.length; i++) {  // one rock out of six stone cubes, turning as a whole
             add(p(level, FX_STONE, a).mode(CUBE).path(a, b, arc).life(flight).size(sizes[i], sizes[i]).alpha(1.0F, 0.0F, 1.0F).axis(spin.x, spin.y, spin.z).tumble(0.35F).offset(offsets[i][0], offsets[i][1], offsets[i][2]).frame(r));
          }
 
-         for (int i = n(r, 4); i > 0; i--) {
-            add(p(level, FX_SMOKE, a.add(ball(r).scale(0.4))).vel(ball(r).scale(0.06)).life(14 + r.nextInt(8)).size(0.5F, 1.6F).rgb(0xCFC6B4, 0x9A927F).alpha(0.4F, 0.1F, 0.3F).roll(r.nextFloat() * TAU).soft());
+         Vec3 dir = b.subtract(a).normalize();
+         flash(level, a, 1.2F, 2.2F, 3, 0xFFF4DC, 0xE8C890, 0.35F);
+
+         for (int i = n(r, 9); i > 0; i--) {      // the dust it is hurled out with
+            add(p(level, FX_SMOKE, a.add(ball(r).scale(0.5))).vel(jet(dir, r, 0.4, 0.12 + r.nextDouble() * 0.22)).life(16 + r.nextInt(10)).size(0.8F, 2.6F).rgb(0xCFC6B4, 0x9A927F).alpha(0.45F, 0.1F, 0.3F).drag(0.9F).roll(r.nextFloat() * TAU).soft());
          }
 
-         for (int i = n(r, 8); i > 0; i--) {
-            Vec3 v = ball(r).scale(0.2);
+         for (int i = n(r, 16); i > 0; i--) {
+            Vec3 v = jet(dir, r, 0.4, 0.25 + r.nextDouble() * 0.35);
             level.addParticle(ModParticles.rock(), a.x, a.y, a.z, v.x, v.y, v.z);
+         }
+
+         for (int i = n(r, 6); i > 0; i--) {      // chips of stone that fly ahead, fall and stay lying
+            Vec3 v = jet(dir, r, 0.3, 0.35 + r.nextDouble() * 0.3);
+            Vec3 tumble = ball(r);
+            float size = f(r, 0.08F, 0.16F);
+            add(p(level, FX_STONE, a).mode(CUBE).vel(v).life(30 + r.nextInt(20)).size(size, size).alpha(1.0F, 0.0F, 0.85F).gravity(1.0F).drag(0.98F).physics().axis(tumble.x, tumble.y, tumble.z).tumble(f(r, 0.25F, 0.55F)).frame(r));
          }
       } else if (age < flight) {
          Vec3 at = pathPoint(a, b, arc, (double) age / flight);
 
-         for (int i = n(r, 2); i > 0; i--) {       // a trail of dust
-            add(p(level, FX_SMOKE, at.add(ball(r).scale(0.3))).vel(ball(r).scale(0.02)).life(14 + r.nextInt(7)).size(0.5F, 1.5F).rgb(0xCFC6B4, 0x9A927F).alpha(0.36F, 0.1F, 0.3F).roll(r.nextFloat() * TAU).soft());
+         for (int i = n(r, 3); i > 0; i--) {       // a trail of dust
+            add(p(level, FX_SMOKE, at.add(ball(r).scale(0.45))).vel(ball(r).scale(0.02)).life(16 + r.nextInt(8)).size(0.7F, 2.1F).rgb(0xCFC6B4, 0x9A927F).alpha(0.36F, 0.1F, 0.3F).roll(r.nextFloat() * TAU).soft());
          }
 
          if (n(r, 0.8) > 0) {
@@ -991,6 +1028,49 @@ public final class Fx {
    }
 
    private static void voidCast(ClientLevel level, RandomSource r, Vec3 a, Vec3 b) {
+      // The event comes from the dragon's middle where it was; the void pours out of its mouth. By the time the event is
+      // drawn the dragon has usually jumped already (it is at b): its mouth is found where it is and put back where it was.
+      Vec3 mouth = a;
+      Vec3 out = b.subtract(a).normalize();
+      DragonEntity who = null;
+      double best = Double.MAX_VALUE;
+      for (Vec3 at : new Vec3[] {a, b}) {
+         for (DragonEntity d : level.getEntitiesOfClass(DragonEntity.class, new net.minecraft.world.phys.AABB(at, at).inflate(6.0))) {
+            double dist = d.position().add(0.0, d.getBbHeight() * 0.5, 0.0).distanceToSqr(at);
+            if (dist < best) {
+               best = dist;
+               who = d;
+            }
+         }
+         if (who != null) {
+            break;
+         }
+      }
+      if (who != null) {
+         Vec3 offset = who.mouthPosition().subtract(who.position());
+         mouth = a.subtract(0.0, who.getBbHeight() * 0.5, 0.0).add(offset);
+         Vec3 ahead = new Vec3(offset.x, 0.0, offset.z);
+         if (ahead.lengthSqr() > 0.01) {
+            out = ahead.normalize().add(0.0, 0.1, 0.0).normalize();  // out of the jaws, ahead of the dragon
+         }
+      }
+      flash(level, mouth, 1.6F, 3.0F, 4, 0xF0D8FF, 0xB45CFF, 0.8F);
+      add(p(level, FX_RIFT, mouth).life(9).size(0.4F, 2.0F).rgb(0xF0D8FF, 0xB45CFF).alpha(0.9F, 0.0F, 0.6F).spin(0.6F).frame(r).glow());
+
+      // A gush of void out of the mouth, fast and far: the dragon jumps ahead, as a rule about as far as its own head is
+      // long, and would hide a short gush with its own body the moment it is there (seen in the effects reel).
+      for (int i = n(r, 26); i > 0; i--) {
+         add(p(level, FX_WISP, mouth).vel(jet(out, r, 0.22, 0.8 + r.nextDouble() * 0.8)).life(12 + r.nextInt(7)).size(0.7F, 0.2F).rgb(0xF0D8FF, 0xB45CFF, 0x5A1FB0).alpha(0.9F, 0.0F, 0.5F).drag(0.9F).spin(f(r, -0.3F, 0.3F)).glow());
+      }
+
+      for (int i = n(r, 10); i > 0; i--) {    // and its glow, a stream of purple light
+         add(p(level, FX_GLOW, mouth).vel(jet(out, r, 0.12, 0.8 + r.nextDouble() * 0.7)).life(10 + r.nextInt(6)).size(0.6F, 1.6F).rgb(0xF0D8FF, 0xB45CFF, 0x5A1FB0).alpha(0.6F, 0.0F, 0.4F).drag(0.9F).glow());
+      }
+
+      for (int i = n(r, 4); i > 0; i--) {
+         add(p(level, FX_SMOKE, mouth.add(out.scale(r.nextDouble()))).vel(jet(out, r, 0.3, 0.06 + r.nextDouble() * 0.08)).life(14 + r.nextInt(8)).size(0.6F, 2.0F).rgb(0x2A1245, 0x0A0414).alpha(0.4F, 0.1F, 0.4F).roll(r.nextFloat() * TAU).soft());
+      }
+
       for (int i = n(r, 36); i > 0; i--) {    // everything is pulled into the point the dragon leaves
          Vec3 start = a.add(ball(r).scale(2.5 + r.nextDouble() * 1.7));
          add(p(level, FX_WISP, start).vel(a.subtract(start).scale(1.0 / 9.0)).life(9).size(0.55F, 0.12F).rgb(0xE9C8FF, 0xB45CFF, 0x5A1FB0).alpha(0.9F, 0.2F, 0.7F).spin(0.3F).glow());
@@ -1001,7 +1081,7 @@ public final class Fx {
       add(p(level, FX_RIFT, a).life(6).size(0.3F, 2.8F).rgb(0xE9C8FF, 0xB45CFF).alpha(0.9F, 0.0F, 0.6F).spin(0.5F).frame(r).glow());
       add(p(level, FX_RIFT, a).life(6).delay(6).size(2.8F, 0.1F).linear().rgb(0xB45CFF, 0xE9C8FF).alpha(0.9F, 0.0F, 0.6F).spin(0.5F).frame(r).glow());
       add(p(level, FX_SMOKE, a).life(10).size(2.2F, 0.4F).rgb(0x1A0A2E, 0x05020A).alpha(0.75F, 0.1F, 0.6F));
-      bolt(level, r, a, b, 0.16, 7, 0xF0D8FF, 0xB45CFF, false);       // the tear through the air to where it comes out
+      bolt(level, r, mouth, b, 0.16, 7, 0xF0D8FF, 0xB45CFF, false);   // the tear through the air to where it comes out
       double distance = a.distanceTo(b);
 
       for (int i = n(r, distance * 1.2); i > 0; i--) {

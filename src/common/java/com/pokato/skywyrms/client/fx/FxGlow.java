@@ -196,6 +196,17 @@ final class FxGlow extends Particle {
             GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA, GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA
          );
          draw(SOFT, camera, partialTick);
+         // and once more into the depth alone, where they cover (FxParticle.depthPass): clouds and rain come after
+         RenderSystem.colorMask(false, false, false, false);
+         RenderSystem.depthMask(true);
+         FxParticle.depthPass = true;
+         try {
+            draw(SOFT, camera, partialTick);
+         } finally {
+            FxParticle.depthPass = false;
+            RenderSystem.colorMask(true, true, true, true);
+            RenderSystem.depthMask(false);
+         }
       }
 
       // as the game has it between two kinds of particles
@@ -229,6 +240,7 @@ final class FxGlow extends Particle {
    //#else
    private static RenderType softType;
    private static RenderType glowType;
+   private static RenderType depthType;
 
    public void render(VertexConsumer unused, Camera camera, float partialTick) {
    }
@@ -259,11 +271,33 @@ final class FxGlow extends Particle {
          for (FxParticle particle : SOFT) {
             particle.render(buffer, camera, partialTick);
          }
+
+         // and once more into the depth alone, where they cover (FxParticle.depthPass): clouds and rain come after
+         if (depthType == null) {
+            depthType = type("soft_depth_particle", BlendFunction.TRANSLUCENT, true);
+         }
+
+         if (depthType != RenderType.translucentParticle(TextureAtlas.LOCATION_PARTICLES)) {
+            VertexConsumer depth = buffers.getBuffer(depthType);
+            FxParticle.depthPass = true;
+            try {
+               for (FxParticle particle : SOFT) {
+                  particle.render(depth, camera, partialTick);
+               }
+            } finally {
+               FxParticle.depthPass = false;
+            }
+         }
       }
    }
 
    /** the game's layer of translucent particles with our blending, and without a depth of its own */
    private static RenderType type(String name, BlendFunction blend) {
+      return type(name, blend, false);
+   }
+
+   /** depthOnly: no colour, the depth written (FxParticle.depthPass); if it cannot be made, the game's layer - not used */
+   private static RenderType type(String name, BlendFunction blend, boolean depthOnly) {
       RenderType like = RenderType.translucentParticle(TextureAtlas.LOCATION_PARTICLES);
       try {
          RenderPipeline from = RenderPipelines.TRANSLUCENT_PARTICLE;
@@ -273,7 +307,8 @@ final class FxGlow extends Particle {
             .withFragmentShader(from.getFragmentShader())
             .withVertexFormat(from.getVertexFormat(), from.getVertexFormatMode())
             .withBlend(blend)
-            .withDepthWrite(false)
+            .withColorWrite(!depthOnly)
+            .withDepthWrite(depthOnly)
             .withCull(false);
          for (String sampler : from.getSamplers()) {
             builder.withSampler(sampler);

@@ -20,6 +20,11 @@ public final class ClientHooks {
       //#if AUTOTEST
       AutoTest.tick(minecraft);
       //#endif
+      if (minecraft.level != null) {
+         // the particle layers are made as a world is entered, not at the first breath: the search for their order takes
+         // up to a tenth of a second, a stutter a player saw at the first fire (measured, 11 Dec)
+         com.pokato.skywyrms.client.fx.FxParticle.prepare();
+      }
       LocalPlayer player = minecraft.player;
       if (player == null) {
          DragonEntity.descendKeyDown = false;

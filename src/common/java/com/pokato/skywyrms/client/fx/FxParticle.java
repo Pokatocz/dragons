@@ -75,10 +75,21 @@ public class FxParticle extends TextureSheetParticle {
    public static final int CUBE = 5;
    private static final float HALF_PI = (float) (Math.PI / 2.0);
    private static final Vector3f SUN = new Vector3f(0.35F, 0.85F, 0.4F).normalize();
+   /**
+    * 2.0.3: the soft particles have no depth of their own (else every puff would cut its square out of the mist behind
+    * it), and what the game draws after the particles - its clouds, rain and snow - was drawn over them: a fire
+    * breathed against the sky had the clouds on top of it (seen 11 Dec). So once they are drawn, the same quads are
+    * drawn once more into the depth alone, no colour: only where a texel is at least half covering (the game's particle
+    * shader leaves out what is under a tenth, and this pass draws with a fifth of the alpha) - thin smoke still lets
+    * a cloud show through. Before 1.21.9 FxGlow sets this while it does so.
+    */
+   static boolean depthPass;
+   private static final float DEPTH_ALPHA = 0.2F;
    //#if MC >= 12109
    private static Layer glowLayer;
    private static Layer plainLayer;
    private static Layer softLayer;
+   private static Layer depthLayer;
    private static boolean layersMade;
    private static String layerOrder = "not made yet";
    //#endif
@@ -484,6 +495,11 @@ public class FxParticle extends TextureSheetParticle {
    }
    //#endif
 
+   /** the colour for the depth pass: a fifth of the alpha (see depthPass) */
+   private static int depthColour(int colour) {
+      return (int) ((colour >>> 24) * DEPTH_ALPHA) << 24 | colour & 0xFFFFFF;
+   }
+
    private static int argb(float a, float r, float g, float b) {
       return (int) (Mth.clamp(a, 0.0F, 1.0F) * 255.0F + 0.5F) << 24 | (int) (Mth.clamp(r, 0.0F, 1.0F) * 255.0F + 0.5F) << 16
          | (int) (Mth.clamp(g, 0.0F, 1.0F) * 255.0F + 0.5F) << 8 | (int) (Mth.clamp(b, 0.0F, 1.0F) * 255.0F + 0.5F);
@@ -525,6 +541,10 @@ public class FxParticle extends TextureSheetParticle {
     */
    //#if MC >= 260400
    private static Layer layer(String name, BlendFunction blend, boolean asGame) {
+      return layer(name, blend, asGame, false);
+   }
+
+   private static Layer layer(String name, BlendFunction blend, boolean asGame, boolean depthOnly) {
       // 26.4: the game makes a particle pipeline itself, from a "variant" (the blend, the depth, the sides) - ours are
       // three such, made like the game's translucent one. With the game's "improved transparency" on (OIT, off by
       // default) a translucent layer is drawn in stages the variant must support: the plain ones do (they are the
@@ -532,8 +552,9 @@ public class FxParticle extends TextureSheetParticle {
       net.minecraft.client.renderer.pipeline.variant.ParticleRenderPipelineVariant like = net.minecraft.client.renderer.pipeline.variant.ParticleRenderPipelineVariant.TRANSLUCENT;
       net.minecraft.client.renderer.pipeline.variant.ParticleRenderPipelineVariant variant = new net.minecraft.client.renderer.pipeline.variant.ParticleRenderPipelineVariant(
          "skywyrms_" + name,
-         new com.mojang.renderpearl.api.pipeline.ColorTargetState(blend),
-         asGame ? like.nonOitDepthStencilState() : new com.mojang.renderpearl.api.pipeline.DepthStencilState(like.nonOitDepthStencilState().depthTest(), false),
+         depthOnly ? new com.mojang.renderpearl.api.pipeline.ColorTargetState(java.util.Optional.empty(), com.mojang.renderpearl.api.pipeline.ColorTargetState.WRITE_NONE)
+            : new com.mojang.renderpearl.api.pipeline.ColorTargetState(blend),
+         asGame ? like.nonOitDepthStencilState() : new com.mojang.renderpearl.api.pipeline.DepthStencilState(like.nonOitDepthStencilState().depthTest(), depthOnly),
          asGame && like.supportsOit(),
          asGame && like.cull()
       );
@@ -543,6 +564,11 @@ public class FxParticle extends TextureSheetParticle {
    }
    //#else
    private static RenderPipeline pipeline(String name, BlendFunction blend, boolean asGame) {
+      return pipeline(name, blend, asGame, false);
+   }
+
+   /** depthOnly: no colour written, the depth written (the pass after the soft particles - see depthPass) */
+   private static RenderPipeline pipeline(String name, BlendFunction blend, boolean asGame, boolean depthOnly) {
       //#if MC >= 260200
       // from 26.2 a pipeline names what it is given in layouts of its own: all of that is taken over from the game's
       // own translucent particles (their shaders too), only the blend is ours and whether the depth is written.
@@ -555,13 +581,17 @@ public class FxParticle extends TextureSheetParticle {
          .withVertexShader(like.getShaders().get(com.mojang.renderpearl.api.pipeline.ShaderType.VERTEX))
          .withFragmentShader(like.getShaders().get(com.mojang.renderpearl.api.pipeline.ShaderType.FRAGMENT))
          .withPushConstantSize(like.pushConstantSize())
-         .withColorTargetState(new com.mojang.renderpearl.api.pipeline.ColorTargetState(blend))
-         .withDepthStencilState(asGame ? like.getDepthStencilState() : new com.mojang.renderpearl.api.pipeline.DepthStencilState(like.getDepthStencilState().depthTest(), false))
+         .withColorTargetState(depthOnly
+            ? new com.mojang.renderpearl.api.pipeline.ColorTargetState(java.util.Optional.empty(), like.getColorTargetStates().get(0).format(), com.mojang.renderpearl.api.pipeline.ColorTargetState.WRITE_NONE)
+            : new com.mojang.renderpearl.api.pipeline.ColorTargetState(blend))
+         .withDepthStencilState(asGame ? like.getDepthStencilState() : new com.mojang.renderpearl.api.pipeline.DepthStencilState(like.getDepthStencilState().depthTest(), depthOnly))
          //#else
          .withVertexShader(like.getVertexShader())
          .withFragmentShader(like.getFragmentShader())
-         .withColorTargetState(new com.mojang.blaze3d.pipeline.ColorTargetState(blend))
-         .withDepthStencilState(asGame ? like.getDepthStencilState() : new com.mojang.blaze3d.pipeline.DepthStencilState(like.getDepthStencilState().depthTest(), false))
+         .withColorTargetState(depthOnly
+            ? new com.mojang.blaze3d.pipeline.ColorTargetState(java.util.Optional.empty(), like.getColorTargetState().format(), com.mojang.blaze3d.pipeline.ColorTargetState.WRITE_NONE)
+            : new com.mojang.blaze3d.pipeline.ColorTargetState(blend))
+         .withDepthStencilState(asGame ? like.getDepthStencilState() : new com.mojang.blaze3d.pipeline.DepthStencilState(like.getDepthStencilState().depthTest(), depthOnly))
          //#endif
          .withPrimitiveTopology(like.getPrimitiveTopology())
          .withCull(asGame && like.isCull());
@@ -590,11 +620,14 @@ public class FxParticle extends TextureSheetParticle {
          .withVertexFormat(DefaultVertexFormat.PARTICLE, VertexFormat.Mode.QUADS)
          .withLocation(Skywyrms.id("pipeline/" + name))
          //#if MC >= 260100
-         .withColorTargetState(new com.mojang.blaze3d.pipeline.ColorTargetState(blend))
-         .withDepthStencilState(asGame ? like.getDepthStencilState() : new com.mojang.blaze3d.pipeline.DepthStencilState(com.mojang.blaze3d.platform.CompareOp.LESS_THAN_OR_EQUAL, false))
+         .withColorTargetState(depthOnly
+            ? new com.mojang.blaze3d.pipeline.ColorTargetState(java.util.Optional.empty(), com.mojang.blaze3d.pipeline.ColorTargetState.WRITE_NONE)
+            : new com.mojang.blaze3d.pipeline.ColorTargetState(blend))
+         .withDepthStencilState(asGame ? like.getDepthStencilState() : new com.mojang.blaze3d.pipeline.DepthStencilState(com.mojang.blaze3d.platform.CompareOp.LESS_THAN_OR_EQUAL, depthOnly))
          //#else
          .withBlend(blend)
-         .withDepthWrite(asGame && like.isWriteDepth())
+         .withColorWrite(!depthOnly)
+         .withDepthWrite(depthOnly || asGame && like.isWriteDepth())
          //#endif
          .withCull(asGame && like.isCull())
          .build();
@@ -624,6 +657,7 @@ public class FxParticle extends TextureSheetParticle {
       }
 
       layersMade = true;
+      long started = System.nanoTime();
 
       try {
          //#if MC >= 260400
@@ -633,13 +667,17 @@ public class FxParticle extends TextureSheetParticle {
          boolean ordered;
 
          do {
-            made = new Layer[] {layer("glow", BlendFunction.LIGHTNING, false), layer("plain", BlendFunction.TRANSLUCENT, true), layer("soft", BlendFunction.TRANSLUCENT, false)};
-            ordered = backwards ? inOrder(made[2], made[0], made[1]) : inOrder(made[1], made[0], made[2]);
-         } while (!ordered && ++tries < 50000);
+            made = new Layer[] {
+               layer("glow", BlendFunction.LIGHTNING, false), layer("plain", BlendFunction.TRANSLUCENT, true), layer("soft", BlendFunction.TRANSLUCENT, false),
+               layer("soft_depth", BlendFunction.TRANSLUCENT, false, true)
+            };
+            ordered = backwards ? inOrder(made[2], made[3], made[0], made[1]) : inOrder(made[1], made[0], made[2], made[3]);
+         } while (!ordered && ++tries < 400000);
          //#else
          RenderPipeline glow = pipeline("glow_particle", BlendFunction.LIGHTNING, false);
          RenderPipeline plain = pipeline("plain_particle", BlendFunction.TRANSLUCENT, true);
          RenderPipeline soft = pipeline("soft_particle", BlendFunction.TRANSLUCENT, false);
+         RenderPipeline depth = pipeline("soft_depth_particle", BlendFunction.TRANSLUCENT, false, true);
          boolean backwards = Boolean.getBoolean("skywyrms.autotest.softfirst");
          Layer[] made;
          int tries = 0;
@@ -651,20 +689,24 @@ public class FxParticle extends TextureSheetParticle {
                glow = pipeline("glow_particle", BlendFunction.LIGHTNING, false);
                plain = pipeline("plain_particle", BlendFunction.TRANSLUCENT, true);
                soft = pipeline("soft_particle", BlendFunction.TRANSLUCENT, false);
+               depth = pipeline("soft_depth_particle", BlendFunction.TRANSLUCENT, false, true);
             }
             //#endif
 
             made = new Layer[] {
-               new Layer(true, TextureAtlas.LOCATION_PARTICLES, glow), new Layer(true, TextureAtlas.LOCATION_PARTICLES, plain), new Layer(true, TextureAtlas.LOCATION_PARTICLES, soft)
+               new Layer(true, TextureAtlas.LOCATION_PARTICLES, glow), new Layer(true, TextureAtlas.LOCATION_PARTICLES, plain), new Layer(true, TextureAtlas.LOCATION_PARTICLES, soft),
+               new Layer(true, TextureAtlas.LOCATION_PARTICLES, depth)
             };
-            ordered = backwards ? inOrder(made[2], made[0], made[1]) : inOrder(made[1], made[0], made[2]);
-         } while (!ordered && ++tries < 50000);
+            ordered = backwards ? inOrder(made[2], made[3], made[0], made[1]) : inOrder(made[1], made[0], made[2], made[3]);
+         } while (!ordered && ++tries < 400000);
          //#endif
 
          glowLayer = made[0];
          plainLayer = made[1];
          softLayer = made[2];
-         layerOrder = !ordered ? "left to chance" : (backwards ? "soft, glow, plain" : "plain, glow, soft") + " at try " + (tries + 1);
+         depthLayer = made[3];
+         layerOrder = (!ordered ? "left to chance" : (backwards ? "soft, depth, glow, plain" : "plain, glow, soft, depth") + " at try " + (tries + 1))
+            + " in " + (System.nanoTime() - started) / 1000000L + " ms";
 
          if (!ordered) {
             Skywyrms.LOGGER.warn("The order of the particle layers is left to chance");
@@ -673,6 +715,7 @@ public class FxParticle extends TextureSheetParticle {
          glowLayer = null;
          plainLayer = null;
          softLayer = null;
+         depthLayer = null;
          layerOrder = "no layers of our own";
          Skywyrms.LOGGER.warn("Glowing and soft particles fall back to plain translucent: {}", t.toString());
       }
@@ -739,13 +782,20 @@ public class FxParticle extends TextureSheetParticle {
 
    //#endif
 
+   /** the layers made now (as a world is entered - ClientHooks), not at the first particle: see layers() */
+   public static void prepare() {
+      //#if MC >= 12109
+      layers();
+      //#endif
+   }
+
    /** For the game test: in what order the glow and the soft particles are drawn, and how that is made sure. */
    public static String layerOrder() {
       //#if MC >= 12109
       layers();
       return layerOrder;
       //#else
-      return "plain, glow, soft: the game's sheet, then FxGlow";
+      return "plain, glow, soft, depth: the game's sheet, then FxGlow";
       //#endif
    }
 
@@ -757,6 +807,20 @@ public class FxParticle extends TextureSheetParticle {
       this.sink.add(
          this.getLayer(), x, y, z, rotation.x, rotation.y, rotation.z, rotation.w, size, this.getU0(), this.getU1(), this.getV0(), this.getV1(), colour, light
       );
+      if (this.soft && !this.glow && depthLayer != null && depthOn()) {
+         this.sink.add(
+            depthLayer, x, y, z, rotation.x, rotation.y, rotation.z, rotation.w, size, this.getU0(), this.getU1(), this.getV0(), this.getV1(), depthColour(colour), light
+         );
+      }
+   }
+
+   /** the depth pass is drawn unless 26.4's "improved transparency" is on: a layer of ours then falls back to the game's */
+   private static boolean depthOn() {
+      //#if MC >= 260400
+      return !net.minecraft.client.Minecraft.getInstance().options.improvedTransparency().get();
+      //#else
+      return true;
+      //#endif
    }
 
    public void extract(QuadParticleRenderState state, Camera camera, float partialTick) {
@@ -774,6 +838,10 @@ public class FxParticle extends TextureSheetParticle {
 
    /** the four corners the way the game from 1.21.9 lays them out for the same turn and size */
    private void quad(float x, float y, float z, Quaternionf rotation, float size, int colour, int light) {
+      if (depthPass) {
+         colour = depthColour(colour);
+      }
+
       this.corner(x, y, z, rotation, size, 1.0F, -1.0F, this.getU1(), this.getV1(), colour, light);
       this.corner(x, y, z, rotation, size, 1.0F, 1.0F, this.getU1(), this.getV0(), colour, light);
       this.corner(x, y, z, rotation, size, -1.0F, 1.0F, this.getU0(), this.getV0(), colour, light);
