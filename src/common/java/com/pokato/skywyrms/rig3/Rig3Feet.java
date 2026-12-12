@@ -235,6 +235,8 @@ public final class Rig3Feet {
    private float span = 20.0F;
    private float track = 18.0F;
    private float lastAge = Float.NaN;
+   /** the blocks per model unit of the frame before (see hold(): the heights kept are turned into the new units) */
+   private float lastBlocksPerUnit = Float.NaN;
    private float lastYaw;
    private float lastGait;
    /** radians per tick */
@@ -733,6 +735,29 @@ public final class Rig3Feet {
       double sin = Math.sin(turn);
       this.cosYaw = cos;
       this.sinYaw = sin;
+      // 2.0.4: a young dragon grows in small steps (its size a few thousandths larger at a time; seen as its hind
+      // legs going up now and then). The heights kept here are model units above the world's zero, and a unit is a little
+      // shorter for a bigger dragon: a step of growth moved every one of them (at y = -60 a hatchling is some 1600 units
+      // from zero - a step of 1 % put the ground it stood on 16 units, half a block, away from where it is), and a paw
+      // reached for ground that was not there. They are turned into the new units: the ground stays where it is.
+      if (!fresh && !Float.isNaN(this.lastBlocksPerUnit) && blocksPerUnit != this.lastBlocksPerUnit) {
+         float k = this.lastBlocksPerUnit / blocksPerUnit;
+         for (int i = 0; i < 4; i++) {
+            this.base[i] *= k;
+            this.support[i] *= k;
+            this.fromG[i] *= k;
+            this.toG[i] *= k;
+            this.rawWas[i] *= k;
+            this.loose[i] *= k;
+            this.stoodOn[i] *= k;
+            this.stoodLow[i] *= k;
+            if (!Float.isNaN(this.landWas[i])) {
+               this.landWas[i] *= k;
+            }
+         }
+         this.bodyAbs *= k;
+      }
+      this.lastBlocksPerUnit = blocksPerUnit;
       float feet = (float)(y / blocksPerUnit); // the dragon's own feet: model units above the world's zero
       boolean terrain = onGround && ground != null;
       Vector3f p = new Vector3f();
