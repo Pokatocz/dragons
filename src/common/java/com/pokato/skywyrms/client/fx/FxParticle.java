@@ -559,8 +559,8 @@ public class FxParticle extends TextureSheetParticle {
          asGame && like.cull()
       );
       // (a new provider and layer at every call: the order the game draws the layers in follows the layer's identity)
-      return new Layer(true, TextureAtlas.LOCATION_PARTICLES, stage -> net.minecraft.client.renderer.pipeline.RenderPipelines.particle(
-         new net.minecraft.client.renderer.pipeline.RenderPipelines.ParticleParameters(stage == null || variant.supportsOit() ? variant : like, stage)));
+      return new Layer(true, TextureAtlas.LOCATION_PARTICLES, stage -> FxIris.assigned(net.minecraft.client.renderer.pipeline.RenderPipelines.particle(
+         new net.minecraft.client.renderer.pipeline.RenderPipelines.ParticleParameters(stage == null || variant.supportsOit() ? variant : like, stage))));
    }
    //#else
    private static RenderPipeline pipeline(String name, BlendFunction blend, boolean asGame) {
@@ -699,6 +699,7 @@ public class FxParticle extends TextureSheetParticle {
             };
             ordered = backwards ? inOrder(made[2], made[3], made[0], made[1]) : inOrder(made[1], made[0], made[2], made[3]);
          } while (!ordered && ++tries < 400000);
+         FxIris.assign(glow, plain, soft, depth); // under a shader pack: drawn as its translucent particles
          //#endif
 
          glowLayer = made[0];
@@ -814,12 +815,13 @@ public class FxParticle extends TextureSheetParticle {
       }
    }
 
-   /** the depth pass is drawn unless 26.4's "improved transparency" is on: a layer of ours then falls back to the game's */
+   /** the depth pass is drawn unless 26.4's "improved transparency" is on (a layer of ours then falls back to the game's) or a shader pack */
    private static boolean depthOn() {
+      // (not under a shader pack either: the pack draws the layer with a program of its own, which may write colour)
       //#if MC >= 260400
-      return !net.minecraft.client.Minecraft.getInstance().options.improvedTransparency().get();
+      return !FxIris.shaders && !net.minecraft.client.Minecraft.getInstance().options.improvedTransparency().get();
       //#else
-      return true;
+      return !FxIris.shaders;
       //#endif
    }
 

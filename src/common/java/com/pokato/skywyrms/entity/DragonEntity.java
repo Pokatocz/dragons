@@ -598,7 +598,11 @@ public class DragonEntity extends TamableAnimal {
                BlockPos pos = center.offset(dx, this.random.nextIntBetweenInclusive(-1, 1), dz);
                if (this.level().getBlockState(pos.below()).isFaceSturdy(this.level(), pos.below(), Direction.UP)) {
                   BlockPos delta = pos.subtract(this.blockPosition());
-                  if (this.level().noCollision(this, this.getBoundingBox().move(delta))) {
+                  // 2.0.5: never into water. Before 1.21 the game left that to the mob; a dragon whose owner swam at the
+                  // bottom of the sea was put on the bottom beside the owner, with all the sea above its head (from 1.21
+                  // the game itself only takes a spot a mob can stand on, out of water).
+                  AABB there = this.getBoundingBox().move(delta);
+                  if (this.level().noCollision(this, there) && !this.level().containsAnyLiquid(there)) {
                      this.moveTo(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5, this.getYRot(), this.getXRot());
                      this.navigation.stop();
                      return;

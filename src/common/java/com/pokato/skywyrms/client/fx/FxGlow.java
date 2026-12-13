@@ -277,7 +277,7 @@ final class FxGlow extends Particle {
             depthType = type("soft_depth_particle", BlendFunction.TRANSLUCENT, true);
          }
 
-         if (depthType != RenderType.translucentParticle(TextureAtlas.LOCATION_PARTICLES)) {
+         if (!FxIris.shaders && depthType != RenderType.translucentParticle(TextureAtlas.LOCATION_PARTICLES)) { // (not under a shader pack)
             VertexConsumer depth = buffers.getBuffer(depthType);
             FxParticle.depthPass = true;
             try {
@@ -319,6 +319,7 @@ final class FxGlow extends Particle {
          }
 
          RenderPipeline pipeline = builder.build();
+         FxIris.assign(pipeline); // under a shader pack: drawn as its translucent particles
          // RenderType.create(name, buffer size, pipeline, state): the only one of its methods that takes these four
          for (Method create : RenderType.class.getDeclaredMethods()) {
             Class<?>[] takes = create.getParameterTypes();
