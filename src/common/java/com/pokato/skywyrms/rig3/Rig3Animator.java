@@ -36,6 +36,17 @@ public final class Rig3Animator {
    private final int jaw;
    private final int[] neck = new int[4];
    private final int[] tail = new int[7];
+   /** the wing joints that fold: wing, wing_fore, hand - right, then left */
+   private final int[] wingFold = new int[6];
+   /**
+    * 2.0.6: a steep dive. The dive clip holds the body 35 degrees down with the neck lifted (the head near level) and
+    * the wings half folded; what the body pitched further went on the root, and the neck took most of it back - right
+    * for a shallow dive, but in a plunge the body pointed 60 degrees down and the head still looked ahead, the wings
+    * spread like a sail (reported 14 Dec). Past 35 degrees the head now goes down with the body and the wings fold
+    * further back. -Dskywyrms.anim.plunge=off: as before, to compare.
+    */
+   private static final boolean STOOP = !"off".equals(System.getProperty("skywyrms.anim.plunge"));
+   private static final float STOOP_WING = Float.parseFloat(System.getProperty("skywyrms.anim.stoopwing", "2"));
    /** how far the wing skin bulges out of the wings in the pose made last (units, up positive) */
    public float billow;
    /**
@@ -85,6 +96,10 @@ public final class Rig3Animator {
          this.neck[i] = data.bone("neck" + (i + 1));
       }
       this.neck[3] = data.bone("head");
+      String[] fold = {"wing_r", "wing_fore_r", "hand_r", "wing_l", "wing_fore_l", "hand_l"};
+      for (int i = 0; i < 6; i++) {
+         this.wingFold[i] = data.bone(fold[i]);
+      }
       for (int i = 0; i < 7; i++) {
          this.tail[i] = data.bone("tail" + (i + 1));
       }
@@ -147,7 +162,9 @@ public final class Rig3Animator {
       float pitch = a.pitch * DEG;
       float extraPitch = 0.0F;
       float flap = 0.0F;
+      float steep = 0.0F;
       if (flyW > 0.001F) {
+         steep = STOOP ? flyW * smooth((-pitch - 35.0F) / 25.0F) : 0.0F;
          float climbW = clamp01(pitch / 30.0F);
          float diveW = clamp01(Math.max(-pitch / 35.0F, a.stoop));
          float hoverW = (1.0F - smooth((a.speed - 0.04F) / 0.16F)) * (1.0F - Math.max(climbW, diveW)) * (1.0F - a.glide);
@@ -202,6 +219,16 @@ public final class Rig3Animator {
       float roll = -a.roll * DEG * flyW; // + = left side down
       float turn = -a.yawVel; // + = turning left
       pose.turn(this.root, extraPitch, 0.0F, roll);
+      if (steep > 0.0F) {
+         // the wings further back and closed (the right ones; the left mirrored)
+         float w = steep * STOOP_WING;
+         pose.turn(this.wingFold[0], 0.0F, -18.0F * w, 0.0F);
+         pose.turn(this.wingFold[1], 0.0F, 22.0F * w, 0.0F);
+         pose.turn(this.wingFold[2], 0.0F, -18.0F * w, 0.0F);
+         pose.turn(this.wingFold[3], 0.0F, 18.0F * w, 0.0F);
+         pose.turn(this.wingFold[4], 0.0F, -22.0F * w, 0.0F);
+         pose.turn(this.wingFold[5], 0.0F, 18.0F * w, 0.0F);
+      }
       float yaw = Math.max(-75.0F, Math.min(75.0F, -a.headYaw * DEG));
       // ... or a look round or a yawn, laid over standing or sitting (less of a look round when the head is turned already)
       float calm = clamp01(a.idleW) * (1.0F - flyW);
@@ -220,7 +247,10 @@ public final class Rig3Animator {
       float open = Math.max(a.breath, Math.max(a.roar, (float)Math.sin(Math.PI * clamp01(a.bite))));
       for (int i = 0; i < 4; i++) {
          // the neck takes back most of the extra pitch and of the roll: the head stays level; then it looks where it should
-         pose.turn(this.neck[i], -extraPitch * NECK_SHARE[i] + look * LOOK_PITCH[i] + (i == 3 ? a.roar * 8.0F - a.hurt * 6.0F : 0.0F),
+         // (in a steep dive it does not: the head points where the dragon falls, and the neck lets go of some of the
+         // lift the dive clip gives it)
+         float back = extraPitch < 0.0F ? 1.0F - 0.9F * steep : 1.0F;
+         pose.turn(this.neck[i], -extraPitch * NECK_SHARE[i] * back - (i < 2 ? 3.0F * steep : 0.0F) + look * LOOK_PITCH[i] + (i == 3 ? a.roar * 8.0F - a.hurt * 6.0F : 0.0F),
             yaw * LOOK_YAW[i] + turn * flyW * (i == 3 ? 6.0F : 4.0F), -roll * NECK_SHARE[i]);
       }
       pose.turn(this.jaw, -26.0F * open, 0.0F, 0.0F);

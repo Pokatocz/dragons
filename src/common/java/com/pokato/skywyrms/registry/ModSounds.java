@@ -46,6 +46,7 @@ public final class ModSounds {
          names,
          "dragon.flap",
          "dragon.step",
+         "dragon.gallop",
          "ability.fire_breath",
          "ability.frost_breath",
          "ability.tidal_jet",

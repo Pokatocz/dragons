@@ -104,6 +104,29 @@ public final class Fx {
       return null;
    }
 
+   /**
+    * 2.0.6: is there anything at the end of a shot's flight - a block within a block of it, or a creature? A boulder
+    * or a glob of venom that lands nowhere (the server found nothing: the void, the edge of the loaded world) just
+    * flies out of sight; it does not burst in mid-air.
+    */
+   private static boolean struck(ClientLevel level, Vec3 at) {
+      BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+
+      for (int dx = -1; dx <= 1; dx++) {
+         for (int dy = -1; dy <= 1; dy++) {
+            for (int dz = -1; dz <= 1; dz++) {
+               pos.set(Math.floor(at.x) + dx, Math.floor(at.y) + dy, Math.floor(at.z) + dz);
+               BlockState state = level.getBlockState(pos);
+               if (!state.isAir() && !state.getCollisionShape(level, pos).isEmpty()) {
+                  return true;
+               }
+            }
+         }
+      }
+
+      return !level.getEntitiesOfClass(net.minecraft.world.entity.LivingEntity.class, new net.minecraft.world.phys.AABB(at, at).inflate(2.5)).isEmpty();
+   }
+
    private static Vec3 pathPoint(Vec3 a, Vec3 b, double arc, double t) {
       return new Vec3(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t + arc * 4.0 * t * (1.0 - t), a.z + (b.z - a.z) * t);
    }
@@ -820,7 +843,7 @@ public final class Fx {
 
          add(p(level, FX_GLOW, at).life(7).size(0.8F, 0.2F).rgb(0xC8FF7A, 0x5FCB2A).alpha(0.55F, 0.0F, 0.0F).glow());
          add(p(level, FX_SMOKE, at).vel(ball(r).scale(0.02)).life(12 + r.nextInt(6)).size(0.5F, 1.3F).rgb(0xC8FF7A, 0x4E9F1F).alpha(0.3F, 0.1F, 0.5F).roll(r.nextFloat() * TAU).soft());
-      } else if (age == flight) {
+      } else if (age == flight && struck(level, b)) {
          venomSplash(level, r, b);
       }
    }
@@ -958,7 +981,7 @@ public final class Fx {
          if (n(r, 0.8) > 0) {
             level.addParticle(ModParticles.rock(), at.x, at.y, at.z, r.nextGaussian() * 0.04, -0.02, r.nextGaussian() * 0.04);
          }
-      } else if (age == flight) {
+      } else if (age == flight && struck(level, b)) {
          boulderImpact(level, r, b);
       }
    }

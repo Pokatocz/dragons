@@ -174,6 +174,15 @@ public class DragonEntity extends TamableAnimal {
    private java.util.List<DragonEntity> spaceNear = java.util.Collections.emptyList();
    private boolean wandering; // 1.3.0: third sneak-click mode, roams around wanderHome instead of following
    private BlockPos wanderHome = BlockPos.ZERO;
+   /** 2.0.6: the dimension the roam home is in ("" in a save of 2.0.5 or older: the one the dragon is in) */
+   private String wanderDim = "";
+   /** 2.0.6: where it last stood on safe ground and in which dimension (not saved), to glide back to */
+   private Vec3 lastSafe;
+   private String lastSafeDim = "";
+   private boolean safeUnder = true;
+   /** 2.0.6: ticks a ridden dragon the server takes for walking has been in the air, and how high it was at first */
+   private int riddenAir;
+   private double riddenAirY;
    private final java.util.List<double[]> venomPools = new java.util.ArrayList<>();
    private final java.util.List<Runnable> delayedActions = new java.util.ArrayList<>();
    private final java.util.List<Integer> delayedTicks = new java.util.ArrayList<>();
@@ -551,6 +560,48 @@ public class DragonEntity extends TamableAnimal {
       }
    }
 
+   private static UUID ownerOf(net.minecraft.world.entity.OwnableEntity pet) {
+      //#if MC >= 12105
+      EntityReference<LivingEntity> reference = pet.getOwnerReference();
+      return reference == null ? null : reference.getUUID();
+      //#else
+      return pet.getOwnerUUID();
+      //#endif
+   }
+
+   /**
+    * 2.0.6: is what lies under a flying dragon fit to come down on - the first block or liquid under it within 64
+    * blocks: ground or water, not lava (unless fire does not hurt it), and not nothing at all (the void)
+    */
+   private boolean safeBelow() {
+      BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+      int x = Mth.floor(this.getX());
+      int z = Mth.floor(this.getZ());
+      int top = Mth.floor(this.getY());
+
+      for (int y = top; y > top - 64; y--) {
+         pos.set(x, y, z);
+         //#if MC >= 12102
+         if (y < this.level().getMinY()) {
+         //#else
+         if (y < this.level().getMinBuildHeight()) {
+         //#endif
+            return false;
+         }
+
+         BlockState state = this.level().getBlockState(pos);
+         if (!state.getFluidState().isEmpty()) {
+            return this.fireImmune() || !state.getFluidState().is(net.minecraft.tags.FluidTags.LAVA);
+         }
+
+         if (!state.isAir() && !state.getCollisionShape(this.level(), pos).isEmpty()) {
+            return true;
+         }
+      }
+
+      return true; // (ground too far down to see: it sinks on and looks again)
+   }
+
    public static UUID ownerUuid(TamableAnimal animal) {
       //#if MC >= 12105
       EntityReference<LivingEntity> reference = animal.getOwnerReference();
@@ -763,6 +814,9 @@ public class DragonEntity extends TamableAnimal {
    public void addAdditionalSaveData(ValueOutput output) {
       super.addAdditionalSaveData(output);
       output.putBoolean("Saddled", this.isSaddled());
+      if (this.isFlying() && this.isVehicle()) {
+         output.putBoolean("Flying", true); // 2.0.6: a rider who logs out in the air comes back in the air, not falling
+      }
       output.putFloat("Energy", this.energy);
       if (this.isHostile()) {
          output.putBoolean("Hostile", true);
@@ -772,6 +826,7 @@ public class DragonEntity extends TamableAnimal {
          output.putInt("WanderX", this.wanderHome.getX());
          output.putInt("WanderY", this.wanderHome.getY());
          output.putInt("WanderZ", this.wanderHome.getZ());
+         output.putString("WanderDim", this.wanderDim);
       }
       int gear = this.entityData.get(DATA_GEAR);
       if (gear != 0) {
@@ -785,6 +840,9 @@ public class DragonEntity extends TamableAnimal {
    public void addAdditionalSaveData(CompoundTag tag) {
       super.addAdditionalSaveData(tag);
       tag.putBoolean("Saddled", this.isSaddled());
+      if (this.isFlying() && this.isVehicle()) {
+         tag.putBoolean("Flying", true); // 2.0.6: a rider who logs out in the air comes back in the air, not falling
+      }
       tag.putFloat("Energy", this.energy);
       if (this.isHostile()) {
          tag.putBoolean("Hostile", true);
@@ -794,6 +852,7 @@ public class DragonEntity extends TamableAnimal {
          tag.putInt("WanderX", this.wanderHome.getX());
          tag.putInt("WanderY", this.wanderHome.getY());
          tag.putInt("WanderZ", this.wanderHome.getZ());
+         tag.putString("WanderDim", this.wanderDim);
       }
       int gear = this.entityData.get(DATA_GEAR);
       if (gear != 0) {
@@ -831,6 +890,10 @@ public class DragonEntity extends TamableAnimal {
       this.hostile = input.getBooleanOr("Hostile", false);
       this.wandering = input.getBooleanOr("Wandering", false);
       this.wanderHome = new BlockPos(input.getIntOr("WanderX", 0), input.getIntOr("WanderY", 0), input.getIntOr("WanderZ", 0));
+      this.wanderDim = input.getStringOr("WanderDim", "");
+      if (input.getBooleanOr("Flying", false)) {
+         this.setFlying(true);
+      }
       this.energy = Mth.clamp(input.getFloatOr("Energy", 100.0F), 0.0F, 100.0F);
       int gear = input.getIntOr("Gear", 0);
       this.bags.clearContent();
@@ -845,6 +908,10 @@ public class DragonEntity extends TamableAnimal {
       this.hostile = Nbt.getBoolean(tag, "Hostile", false);
       this.wandering = Nbt.getBoolean(tag, "Wandering", false);
       this.wanderHome = new BlockPos(Nbt.getInt(tag, "WanderX", 0), Nbt.getInt(tag, "WanderY", 0), Nbt.getInt(tag, "WanderZ", 0));
+      this.wanderDim = Nbt.getString(tag, "WanderDim", "");
+      if (Nbt.getBoolean(tag, "Flying", false)) {
+         this.setFlying(true);
+      }
       this.energy = Mth.clamp(Nbt.getFloat(tag, "Energy", 100.0F), 0.0F, 100.0F);
       int gear = Nbt.getInt(tag, "Gear", 0);
       this.bags.clearContent();
@@ -1057,6 +1124,7 @@ public class DragonEntity extends TamableAnimal {
                );
          }
 
+         this.footfallSounds();
          this.groundEffects(wingBeat);
          if (this.isBreathing() && this.isAlive()) {
             DragonAbilities.breathParticles(this);
@@ -1141,6 +1209,33 @@ public class DragonEntity extends TamableAnimal {
          }
       } else {
          this.airTicks = 0;
+         // 2.0.6: the rider's client and the server each decide "it flies" from the jump key. A tap the server never
+         // saw (it reads the key once a tick; a lag spike) left the server with a walking dragon in the air: a walking
+         // pose for everybody else, and before 1.21.6 a kick for flying on a server without allow-flight. A ridden
+         // dragon that has been off the ground for half a second without falling does fly. (One that walked off a
+         // ledge falls three blocks and more in that time, and goes on falling, as before.)
+         if (!this.isFlying() && this.takeoffTimer == 0 && !this.onGround() && !this.isInWater()) {
+            if (this.riddenAir++ == 0) {
+               this.riddenAirY = this.getY();
+            }
+
+            if (this.riddenAir >= 10 && this.getY() > this.riddenAirY - 0.5) {
+               this.setFlying(true);
+               this.riddenAir = 0;
+            }
+         } else {
+            this.riddenAir = 0;
+         }
+      }
+
+      // 2.0.6: where it last stood safely, and what is under it now (looked at twice a second)
+      if (this.tickCount % 10 == 0) {
+         if (this.onGround() && !this.isInLava()) {
+            this.lastSafe = this.position();
+            this.lastSafeDim = this.level().dimension().toString();
+         }
+
+         this.safeUnder = !this.isFlying() || this.safeBelow();
       }
 
       if (this.isBreathing()) {
@@ -1390,7 +1485,20 @@ public class DragonEntity extends TamableAnimal {
    }
 
    public boolean canAbilityHit(Entity target) {
+      if (target instanceof ArmorStand) {
+         // 2.0.6: an armor stand is no creature. A breath over a display of armor set the stands on fire (six hits of
+         // fire take a stand apart - the armor on the floor, the stand gone), whatever the config said about blocks.
+         return false;
+      }
+
       if (target != this && target.isAlive() && !target.isSpectator() && !this.hasPassenger(target) && !(target instanceof DragonEggEntity)) {
+         // 2.0.6: by the owner's id, not by the owner standing there - with the owner offline (or, before 1.21.9, in
+         // another dimension) there is no owner to compare with, and a pool of venom or a boulder hit the owner's animals
+         UUID mine = ownerUuid(this);
+         if (mine != null && (mine.equals(target.getUUID()) || target instanceof net.minecraft.world.entity.OwnableEntity owned && mine.equals(ownerOf(owned)))) {
+            return false;
+         }
+
          LivingEntity owner = this.getOwner();
          if (owner != null) {
             if (target == owner) {
@@ -1675,7 +1783,50 @@ public class DragonEntity extends TamableAnimal {
       return ModSounds.voice(this.kind, this.isBaby() ? ModSounds.Voice.BABY : ModSounds.Voice.DEATH);
    }
 
+   /**
+    * 2.0.6: the sound of the paws, heard when they are seen to land (DragonAnim.footfalls; on the clients, where the
+    * dragon is animated): a walk is four soft steps to a cycle, a trot two beats, a gallop two heavy beats of its own
+    * sound (dragon.gallop) - the front pair, then the hind pair. Paws that land within two ticks of one another are
+    * one beat.
+    */
+   private void footfallSounds() {
+      int falls = this.anim.footfalls;
+      if (falls == 0 || this.isSilent() || this.isInWater() || this.tickCount - this.lastFootfall < 3) {
+         return;
+      }
+
+      this.lastFootfall = this.tickCount;
+      //#if MC >= 12005
+      float size = this.getAgeScale();
+      //#else
+      float size = this.getScale();
+      //#endif
+      int gait = this.anim.footfallGait;
+      boolean hind = (falls & 12) != 0;
+      float pitch = (gait == 2 ? (hind ? 0.86F : 0.96F) : gait == 1 ? 0.94F : 1.02F) * (0.95F + this.random.nextFloat() * 0.1F) / Mth.sqrt(size);
+      float volume = (gait == 2 ? 0.85F : gait == 1 ? 0.58F : 0.42F) * size * size;
+      this.level().playLocalSound(this.getX(), this.getY(), this.getZ(), ModSounds.get(gait == 2 ? "dragon.gallop" : "dragon.step"), this.getSoundSource(), volume, pitch, false);
+      BlockState state = this.groundState();
+      if (state != null && !state.isAir()) {
+         float soft = (gait == 2 ? 0.5F : gait == 1 ? 0.4F : 0.3F) * size;
+         //#if MC >= 260400
+         BlockSoundSet ground = state.getSounds(this.level());
+         ground.stepSound().ifPresent(step -> this.level().playLocalSound(this.getX(), this.getY(), this.getZ(), step.value(), this.getSoundSource(), ground.volume() * soft, ground.pitch() * 0.62F * pitch, false));
+         //#else
+         SoundType ground = state.getSoundType();
+         this.level().playLocalSound(this.getX(), this.getY(), this.getZ(), ground.getStepSound(), this.getSoundSource(), ground.getVolume() * soft, ground.getPitch() * 0.62F * pitch, false);
+         //#endif
+         this.stepDust(state, size);
+      }
+   }
+
+   private int lastFootfall;
+
    protected void playStepSound(BlockPos pos, BlockState state) {
+      if (com.pokato.skywyrms.rig3.Rig3Data.get(this.kind.id()) != null) {
+         return; // 2.0.6: the steps are heard as the paws land (footfallSounds), not every 1.67 blocks
+      }
+
       //#if MC >= 12005
       float size = this.getAgeScale();
       //#else
@@ -2065,6 +2216,16 @@ public class DragonEntity extends TamableAnimal {
    }
 
    public BlockPos wanderHome() {
+      // 2.0.6: the home is a place in one dimension. A roaming dragon that came through a portal had the numbers of
+      // the other dimension for its home and marched off towards them: its home is now where it came out.
+      String here = this.level().dimension().toString();
+      if (this.wanderDim.isEmpty()) {
+         this.wanderDim = here;
+      } else if (!this.wanderDim.equals(here)) {
+         this.wanderDim = here;
+         this.wanderHome = this.blockPosition();
+      }
+
       return this.wanderHome;
    }
 
@@ -2073,6 +2234,7 @@ public class DragonEntity extends TamableAnimal {
       this.wandering = wandering;
       if (wandering) {
          this.wanderHome = this.blockPosition();
+         this.wanderDim = this.level().dimension().toString();
       }
    }
 
@@ -2552,10 +2714,37 @@ public class DragonEntity extends TamableAnimal {
          } else if (this.aiFlying) {
             this.move(MoverType.SELF, this.getDeltaMovement());
          } else {
-            super.travel(travelVector);
-            Vec3 motion = this.getDeltaMovement();
-            if (motion.y < -0.22) {
-               this.setDeltaMovement(motion.x, -0.22, motion.z);
+            if (!this.level().isClientSide() && !this.safeUnder) {
+               // 2.0.6: nobody steers it (its owner died, logged out, went through a portal; a rider got off in the air)
+               // and under it is the void or lava: it used to sink where it was, into it, with its saddle, armor and
+               // bags. It stays up and flies back to where it last stood, and comes down there.
+               Vec3 motion = this.getDeltaMovement();
+               double vx = motion.x * 0.8;
+               double vz = motion.z * 0.8;
+               double vy = 0.0;
+               if (this.lastSafe != null && this.lastSafeDim.equals(this.level().dimension().toString())) {
+                  double dx = this.lastSafe.x - this.getX();
+                  double dz = this.lastSafe.z - this.getZ();
+                  double far = Math.sqrt(dx * dx + dz * dz);
+                  if (far > 1.5) {
+                     double pace = Math.min(0.45, far * 0.1);
+                     vx = dx / far * pace;
+                     vz = dz / far * pace;
+                     this.setYRot(Mth.rotLerp(0.2F, this.getYRot(), (float)(Mth.atan2(dz, dx) * 180.0F / (float)Math.PI) - 90.0F));
+                     this.yBodyRot = this.getYRot();
+                  }
+
+                  vy = Mth.clamp((this.lastSafe.y + 4.0 - this.getY()) * 0.1, -0.1, 0.25);
+               }
+
+               this.setDeltaMovement(vx, vy, vz);
+               this.move(MoverType.SELF, this.getDeltaMovement());
+            } else {
+               super.travel(travelVector);
+               Vec3 motion = this.getDeltaMovement();
+               if (motion.y < -0.22) {
+                  this.setDeltaMovement(motion.x, -0.22, motion.z);
+               }
             }
          }
       } else {

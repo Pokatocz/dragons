@@ -559,7 +559,7 @@ public class DragonRig3Layer extends RenderLayer<DragonEntity, DragonModel> {
       double sin = Math.sin(turn);
       String[] toes = {"toes_f_l", "toes_f_r", "toes_b_l", "toes_b_r"};
       double[][] out = new double[6][];
-      out[4] = new double[] {state.ageInTicks, yaw};
+      out[4] = new double[] {state.ageInTicks, yaw, rt.frame.feet.bodyPitch()};
       // [5]: how deep (blocks) the middle of a leg part, the underside of the body and the tail are in the ground
       out[5] = new double[3];
       Level world = Minecraft.getInstance().level;

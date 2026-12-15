@@ -65,6 +65,10 @@ public final class Rig3Feet {
    private static final float MAX_AHEAD = 3.0F;
    /** the most the body tips with the ground, degrees: nose up or down, and to a side */
    private static final float PITCH_MOST = 38.0F;
+   /** the sit clip of every kind holds the body this many degrees nose up */
+   private static final float SIT_UP = 22.0F;
+   /** -Dskywyrms.rig3.sitslope=off: a sitting dragon is tipped by the ground as a standing one (up to 2.0.5), to compare */
+   private static final boolean SIT_SLOPE = !"off".equals(System.getProperty("skywyrms.rig3.sitslope"));
    private static final float ROLL_MOST = 14.0F;
    /** a leg folds at most this much (model units) more than in the clip: on rougher ground the lowest paws hang */
    private static final float FOLD = 5.5F;
@@ -324,6 +328,49 @@ public final class Rig3Feet {
          this.tailLong[i] = i < 6 && this.tailAll[i] >= 0 && this.tailAll[i + 1] >= 0
             ? Math.max(2.0F, Math.abs(data.pivot[this.tailAll[i + 1] * 3 + 2] - data.pivot[this.tailAll[i] * 3 + 2])) : 8.0F;
       }
+   }
+
+   private static final java.util.Map<Rig3Data, float[][]> LANDINGS = new java.util.WeakHashMap<>();
+
+   /**
+    * 2.0.6, for the sound of the steps: per gait (walk, trot, gallop) and paw (front left, front right, hind left, hind
+    * right) the place in the cycle (0..1) where the paw comes down in the gait's clip; NaN for a paw that never leaves
+    * the ground or a gait without a clip. Empty for a rig without the leg bones.
+    */
+   public static float[][] landings(Rig3Data data) {
+      synchronized (LANDINGS) {
+         float[][] known = LANDINGS.get(data);
+         if (known != null) {
+            return known;
+         }
+      }
+      int[][] bones = new int[4][5];
+      boolean ok = true;
+      for (int i = 0; i < 4; i++) {
+         for (int k = 0; k < 5; k++) {
+            bones[i][k] = LEGS[i][k] == null ? -1 : data.bone(LEGS[i][k]);
+            ok &= LEGS[i][k] == null || bones[i][k] >= 0;
+         }
+      }
+      float[][] out = new float[0][];
+      if (ok) {
+         float[][][] swings;
+         synchronized (SWINGS) {
+            swings = SWINGS.computeIfAbsent(data, d -> swings(d, bones));
+         }
+         out = new float[swings.length][4];
+         for (int g = 0; g < swings.length; g++) {
+            for (int i = 0; i < 4; i++) {
+               float[] s = swings[g][i];
+               float lands = s == null ? Float.NaN : s[0] + s[1];
+               out[g][i] = s == null ? Float.NaN : lands - (float)Math.floor(lands);
+            }
+         }
+      }
+      synchronized (LANDINGS) {
+         LANDINGS.put(data, out);
+      }
+      return out;
    }
 
    /**
@@ -703,6 +750,11 @@ public final class Rig3Feet {
       return (float)Math.sqrt(this.offX[leg] * this.offX[leg] + this.offZ[leg] * this.offZ[leg]);
    }
 
+   /** how far the ground under the paws tips the body, degrees nose up (for the checks) */
+   public float bodyPitch() {
+      return this.bodyPitch;
+   }
+
    private boolean free(int leg) {
       return this.standing(leg ^ 1) && this.standing(leg ^ 2);
    }
@@ -839,7 +891,17 @@ public final class Rig3Feet {
       float right = (this.support[1] + this.support[3]) * 0.5F;
       float pitchWant = terrain ? (float)Math.toDegrees(Math.atan2(front - hind, this.span)) : 0.0F;
       float rollWant = terrain ? (float)Math.toDegrees(Math.atan2(right - left, this.track)) : 0.0F;
-      this.bodyPitch += (Math.max(-PITCH_MOST, Math.min(PITCH_MOST, pitchWant)) - this.bodyPitch) * ease;
+      float pitchAim = Math.max(-PITCH_MOST, Math.min(PITCH_MOST, pitchWant));
+      if (SIT_SLOPE && rest > 0.0F) {
+         // 2.0.6: sitting on a slope. The sit clip itself holds the body SIT_UP degrees nose up; the tip of the ground was
+         // added to that - facing up a hillside the dragon sat 60 degrees up and more, all but upright on its hind legs
+         // (reported 14 Dec: "it got into that odd pose again and sat on its hind legs only"; game test part "sit",
+         // slope_down and slope_side). Sitting, the body tips up only by what the slope is steeper than the sit itself,
+         // and down no further than level.
+         float sat = pitchAim >= 0.0F ? Math.max(0.0F, pitchAim - SIT_UP) : Math.max(pitchAim, -SIT_UP);
+         pitchAim += (sat - pitchAim) * Math.min(1.0F, rest);
+      }
+      this.bodyPitch += (pitchAim - this.bodyPitch) * ease;
       this.bodyRoll += (Math.max(-ROLL_MOST, Math.min(ROLL_MOST, rollWant)) - this.bodyRoll) * ease;
       // turning right (yaw grows) is -Z for the lean (the right side goes down) and -Y for the chest (it swings right)
       float speed = this.gaitRate * stride;

@@ -26,7 +26,12 @@ import java.util.stream.Stream;
 public final class ModConfig {
    public boolean naturalSpawning = true;
    public int spawnIntervalTicks = 400;
-   public float spawnChance = 0.12F;
+   /** 2.0.6: 0.03 (was 0.12 - "they spawn too often") */
+   public float spawnChance = 0.03F;
+   /** the spawnChance every version up to 2.0.5 wrote into its config file */
+   private static final float OLD_SPAWN_CHANCE = 0.12F;
+   /** what this version writes as "configVersion" (a file without it was written by 2.0.5 or older) */
+   private static final int CONFIG_VERSION = 2;
    public int spawnSpacing = 96;
    public boolean breathAffectsBlocks = true;
    // 2.0: the Stone Wyrm's boulder breaks soft and brittle blocks where it lands (glass, leaves, ice, snow, dirt, sand, wood)
@@ -164,6 +169,12 @@ public final class ModConfig {
       }
       c.spawnIntervalTicks = Math.round(number(json, "spawnIntervalTicks", c.spawnIntervalTicks, 20, Integer.MAX_VALUE));
       c.spawnChance = number(json, "spawnChance", c.spawnChance, 0.0F, 1.0F);
+      // 2.0.6: every config file has a spawnChance written in it - the old default, unless its owner changed it. A file
+      // of 2.0.5 or older that still has exactly the old default gets the new one; a number its owner chose stays.
+      int written = json.has("configVersion") ? Math.round(number(json, "configVersion", 1, 1, Integer.MAX_VALUE)) : 1;
+      if (written < CONFIG_VERSION && Math.abs(c.spawnChance - OLD_SPAWN_CHANCE) < 1.0E-4F) {
+         c.spawnChance = new ModConfig().spawnChance;
+      }
       c.spawnSpacing = Math.round(number(json, "spawnSpacing", c.spawnSpacing, 16, Integer.MAX_VALUE));
       c.breathAffectsBlocks = bool(json, "breathAffectsBlocks", c.breathAffectsBlocks);
       c.boulderBreaksBlocks = bool(json, "boulderBreaksBlocks", c.boulderBreaksBlocks);
@@ -211,6 +222,7 @@ public final class ModConfig {
       out.addProperty("naturalSpawning", this.naturalSpawning);
       out.addProperty("spawnIntervalTicks", this.spawnIntervalTicks);
       out.addProperty("spawnChance", this.spawnChance);
+      out.addProperty("configVersion", CONFIG_VERSION);
       out.addProperty("spawnSpacing", this.spawnSpacing);
       out.addProperty("breathAffectsBlocks", this.breathAffectsBlocks);
       out.addProperty("boulderBreaksBlocks", this.boulderBreaksBlocks);
@@ -245,7 +257,7 @@ public final class ModConfig {
       out.addProperty("dragonGlow", this.dragonGlow);
       JsonObject h = new JsonObject();
       // 2.0.1: there was no word on spawning, and a player read spawnChance 0.12 as 0.12 % (10 Dec)
-      help(h, "spawning", "naturalSpawning (default true), spawnIntervalTicks (default 400 = 20 seconds) and spawnChance (0 to 1, default 0.12 = 12 %): every spawnIntervalTicks each player has a spawnChance chance that one wild dragon appears 40-90 blocks away, in a biome its kind lives in - with the defaults about one every 3 minutes. spawnSpacing (default 96): not within that many blocks of another wild dragon. Fewer dragons: a lower spawnChance (0.03 = four times fewer) or a longer spawnIntervalTicks. Wild dragons stay unless wildDespawn is true.");
+      help(h, "spawning", "naturalSpawning (default true), spawnIntervalTicks (default 400 = 20 seconds) and spawnChance (0 to 1, default 0.03 = 3 %; it was 0.12 up to 2.0.5): every spawnIntervalTicks each player has a spawnChance chance that one wild dragon appears 40-90 blocks away, in a biome its kind lives in - with the defaults about one every 11 minutes. spawnSpacing (default 96): not within that many blocks of another wild dragon, and not while a wild dragon is within that many blocks of the player. More dragons: a higher spawnChance (0.12 = four times more). Fewer: a lower one or a longer spawnIntervalTicks. Wild dragons stay unless wildDespawn is true.");
       help(h, "items", "Item lists take item ids (\"minecraft:diamond\" or just \"diamond\") and tags (\"#minecraft:meat\"). An empty list [] keeps the default.");
       help(h, "tameItems", "Items that tame a wild adult dragon, e.g. [\"diamond\", \"emerald\", \"gold_ingot\"]. Default: meat (Tide Wyrm also fish).");
       help(h, "tameChance", "Chance per item that the dragon is tamed (0..1). Default 0.333.");

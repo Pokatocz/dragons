@@ -341,7 +341,12 @@ public final class DragonAnim {
          if (this.rig3 != null && pitchTarget < 0.0F) {
             // 2.0 rig 3: only a dragon that flies forward noses down. One that sinks slowly - coming in to land, hovering
             // down - keeps its body level (it came down to land nose first, 20 degrees down, until the last moment).
-            pitchTarget *= smoothstep(0.18F, 0.5F, horizontal / top);
+            // 2.0.6: ... and one that plunges. A rider who looks steeply down and flies on goes almost straight down:
+            // next to no way forward, so the body stayed level all the way down - with the dive's folded wings once it
+            // fell fast enough (reported 14 Dec: "it does not put its head down at all, and the wings are wrong"). Falling
+            // faster than the descend key alone sinks (0.55 of the top speed) is a dive whichever way it points.
+            // (-Dskywyrms.anim.plunge=off: as before, to compare)
+            pitchTarget *= Math.max(smoothstep(0.18F, 0.5F, horizontal / top), PLUNGE ? smoothstep(0.6F, 0.9F, (float)(-dy) / top) : 0.0F);
          }
          float side = this.sideVel;
          if (side * this.yawVel < 0.0F) {
@@ -582,6 +587,16 @@ public final class DragonAnim {
     * the animator moves every planted foot back by exactly that much, so the feet do not slide - whatever the speed,
     * ridden or not, forwards or backwards. Turning on the spot makes the legs step too.
     */
+   private static final boolean PLUNGE = !"off".equals(System.getProperty("skywyrms.anim.plunge"));
+   /**
+    * 2.0.6: the paws that came down in this tick (bit 0 front left, 1 front right, 2 hind left, 3 hind right) and in which
+    * gait (0 walk, 1 trot, 2 gallop) - read off the gait's clip at the place the cycle is in, so the sound of a step is
+    * heard when the paw is seen to land: four steps to a cycle of the walk, two beats to a trot or a gallop. (Up to 2.0.5
+    * the game's own step sound, one every 1.67 blocks: a gallop sounded like a fast walk - reported 14 Dec.)
+    */
+   public int footfalls;
+   public int footfallGait;
+
    private void tickGait(AnimSource dragon) {
       this.gaitO = this.gait;
       this.stepO = this.step;
@@ -677,6 +692,23 @@ public final class DragonAnim {
       if (this.gait > 256.0F) {
          this.gait -= 256.0F;
          this.gaitO -= 256.0F;
+      }
+
+      this.footfalls = 0;
+      if (this.rig3 != null && walking && dragon.grounded() && moved > 0.02F && this.gait > this.gaitO) {
+         float[][] lands = com.pokato.skywyrms.rig3.Rig3Feet.landings(this.rig3);
+         int g = Math.max(0, Math.min(lands.length - 1, Math.round(this.run3)));
+         if (lands.length > 0) {
+            float from = this.gaitO - (float)Math.floor(this.gaitO);
+            float to = from + (this.gait - this.gaitO);
+            for (int i = 0; i < 4; i++) {
+               float p = lands[g][i];
+               if (!Float.isNaN(p) && (p > from && p <= to || p + 1.0F > from && p + 1.0F <= to)) {
+                  this.footfalls |= 1 << i;
+               }
+            }
+            this.footfallGait = g;
+         }
       }
 
       if (moved > 0.02F) {

@@ -143,6 +143,14 @@ public class DragonFollowGoal extends Goal {
    public void tick() {
       DragonEntity d = this.dragon;
       LivingEntity owner = this.owner;
+      if (this.ownerIfFollowable() != owner) {
+         // 2.0.6: the goal is asked whether to go on only every other tick, and ticks every tick: in the tick between,
+         // an owner who had just gone through a portal was followed by the coordinates of the other dimension - a
+         // "far behind" that put the dragon hundreds of blocks away in its own (found reading the code, 14 Dec).
+         this.done = true;
+         return;
+      }
+
       this.modeTicks++;
       double distance = d.distanceTo(owner);
       Vec3 ownerPos = owner.position();
@@ -162,7 +170,10 @@ public class DragonFollowGoal extends Goal {
          this.noProgressTicks = 0;
       }
 
-      boolean stuck = this.noProgressTicks > 240 && distance > 14.0;
+      // (2.0.6: a pack of five or more hovers on a ring 16 blocks and more from its owner - further than the 14 that
+      // meant "stuck", so every twelve seconds each of them was put behind the owner and flew back to its place)
+      double ring = this.mode == DragonFollowGoal.Mode.WALK || this.slotCount <= 1 ? 0.0 : Math.max(10.0, this.slotCount * 3.2) + 6.0;
+      boolean stuck = this.noProgressTicks > 240 && distance > Math.max(14.0, ring);
       if (!(distance > (this.canFly() ? 96.0 : 40.0)) && !stuck) {
          switch (this.mode) {
             case WALK:
@@ -184,7 +195,8 @@ public class DragonFollowGoal extends Goal {
       LivingEntity owner = this.owner;
       d.getLookControl().setLookAt(owner, 10.0F, d.getMaxHeadXRot());
       boolean noPath = this.failedPaths >= 2 && underOpenSky(owner);
-      if (!this.canFly() || !(horizontalDistance(d, owner) > 22.0) && !(owner.getY() - d.getY() > 5.0) && this.ownerAirTicks <= 10 && !noPath) {
+      // (2.0.6: and it takes off only with the sky over it - not in a cave or a hall, into the roof)
+      if (!this.canFly() || !underOpenSky(d) || !(horizontalDistance(d, owner) > 22.0) && !(owner.getY() - d.getY() > 5.0) && this.ownerAirTicks <= 10 && !noPath) {
          boolean close = distance <= 6.0 + d.getBbWidth();
          if (this.slotCount <= 1) {
             if (close) {
@@ -381,7 +393,9 @@ public class DragonFollowGoal extends Goal {
                   && ground > level.getMinBuildHeight() + 1
                   //#endif
                   && !(Math.abs(ground - owner.getY()) > 4.0)
-                  && (level.getFluidState(new BlockPos(x, ground - 1, z)).isEmpty() || d.hasElement(DragonKind.TIDE))) {
+                  // (2.0.6: a Tide Wyrm lands on water - not on lava, which "any fluid" let it do)
+                  && (level.getFluidState(new BlockPos(x, ground - 1, z)).isEmpty()
+                     || d.hasElement(DragonKind.TIDE) && level.getFluidState(new BlockPos(x, ground - 1, z)).is(net.minecraft.tags.FluidTags.WATER))) {
                   Vec3 spot = new Vec3(x + 0.5, ground, z + 0.5);
                   if (taken(d, spot, others)) {
                      continue;
@@ -483,10 +497,24 @@ public class DragonFollowGoal extends Goal {
       }
 
       if (!moved) {
-         d.setAiFlying(false);
-         d.setFlying(false);
+         Vec3 before = d.position();
          d.tryToTeleportToOwner();
-         this.setMode(DragonFollowGoal.Mode.WALK);
+         boolean put = d.position().distanceToSqr(before) > 4.0;
+         if (!viaAir || put || d.onGround() || d.isInWater() || !this.canFly()) {
+            d.setAiFlying(false);
+            d.setFlying(false);
+            this.setMode(DragonFollowGoal.Mode.WALK);
+         } else {
+            // 2.0.6: far behind, in the air, and there is nowhere to put it: it used to stop flying every tick - and
+            // fell, over whatever was under it. It flies on after its owner.
+            d.setAiFlying(true);
+            d.setFlying(true);
+            if (this.mode != DragonFollowGoal.Mode.FLY) {
+               this.setMode(DragonFollowGoal.Mode.FLY);
+            }
+
+            this.tickFly();
+         }
       }
 
       this.bestDistance = d.distanceTo(owner);
@@ -613,7 +641,10 @@ public class DragonFollowGoal extends Goal {
    }
 
    private boolean canFly() {
-      return !this.dragon.isBaby();
+      // 2.0.6: not under a ceiling of the world (the Nether). The flight goes by the height of the surface - there the
+      // bedrock roof: a following dragon rose to the roof, found no place to land, and was dropped where it was, over
+      // the lava. There it follows on foot and is put beside its owner like any pet.
+      return !this.dragon.isBaby() && !this.dragon.level().dimensionType().hasCeiling();
    }
 
    private static double surfaceAt(Entity entity) {

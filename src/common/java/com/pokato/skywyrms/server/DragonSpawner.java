@@ -46,12 +46,21 @@ public final class DragonSpawner {
                //#else
                ServerLevel level = (ServerLevel)player.level();
                //#endif
-               if (mobSpawning(level) && !(level.getRandom().nextFloat() >= config.spawnChance)) {
+               if (mobSpawning(level) && !(level.getRandom().nextFloat() >= config.spawnChance) && !wildNear(level, player, config.spawnSpacing)) {
                   trySpawn(level, player, config);
                }
             }
          }
       }
+   }
+
+   /**
+    * 2.0.6: is a wild dragon within spawnSpacing blocks of the player? Then no new one comes. Up to 2.0.5 only the place
+    * of the new dragon was looked at: round a player who stayed in one place a ring of four or five wild dragons
+    * gathered in time, each just far enough from the others ("they spawn too often").
+    */
+   public static boolean wildNear(ServerLevel level, ServerPlayer player, double spacing) {
+      return !level.getEntitiesOfClass(DragonEntity.class, player.getBoundingBox().inflate(spacing, 96.0, spacing), d -> !d.isTame()).isEmpty();
    }
 
    private static boolean mobSpawning(ServerLevel level) {
@@ -175,7 +184,9 @@ public final class DragonSpawner {
          }
 
          int own = level.getHeight(Types.MOTION_BLOCKING_NO_LEAVES, x, z);
-         if (kind != DragonKind.TIDE && !level.getFluidState(new BlockPos(x, own - 1, z)).isEmpty()) {
+         // (2.0.6: the Tide Wyrm on water, not on lava)
+         if (!level.getFluidState(new BlockPos(x, own - 1, z)).isEmpty()
+            && !(kind == DragonKind.TIDE && level.getFluidState(new BlockPos(x, own - 1, z)).is(net.minecraft.tags.FluidTags.WATER))) {
             continue;
          }
 

@@ -3,24 +3,13 @@
     "subtitle": "subtitles.skywyrms.dragon.ember.ambient",
     "sounds": [
       {
-        "name": "minecraft:mob/enderdragon/growl1",
-        "pitch": 0.85,
-        "volume": 1.0
+        "name": "skywyrms:dragon/ember/ambient1"
       },
       {
-        "name": "minecraft:mob/enderdragon/growl2",
-        "pitch": 0.85,
-        "volume": 1.0
+        "name": "skywyrms:dragon/ember/ambient2"
       },
       {
-        "name": "minecraft:mob/enderdragon/growl3",
-        "pitch": 0.85,
-        "volume": 1.0
-      },
-      {
-        "name": "minecraft:mob/enderdragon/growl4",
-        "pitch": 0.85,
-        "volume": 1.0
+        "name": "skywyrms:dragon/ember/ambient3"
       }
     ]
   },
@@ -28,24 +17,13 @@
     "subtitle": "subtitles.skywyrms.dragon.ember.hurt",
     "sounds": [
       {
-        "name": "minecraft:mob/enderdragon/hit1",
-        "pitch": 0.85,
-        "volume": 1.0
+        "name": "skywyrms:dragon/ember/hurt1"
       },
       {
-        "name": "minecraft:mob/enderdragon/hit2",
-        "pitch": 0.85,
-        "volume": 1.0
+        "name": "skywyrms:dragon/ember/hurt2"
       },
       {
-        "name": "minecraft:mob/enderdragon/hit3",
-        "pitch": 0.85,
-        "volume": 1.0
-      },
-      {
-        "name": "minecraft:mob/enderdragon/hit4",
-        "pitch": 0.85,
-        "volume": 1.0
+        "name": "skywyrms:dragon/ember/hurt3"
       }
     ]
   },
@@ -53,19 +31,10 @@
     "subtitle": "subtitles.skywyrms.dragon.ember.death",
     "sounds": [
       {
-        "name": "minecraft:mob/ravager/death1",
-        "pitch": 0.65,
-        "volume": 1.0
+        "name": "skywyrms:dragon/ember/death1"
       },
       {
-        "name": "minecraft:mob/ravager/death2",
-        "pitch": 0.65,
-        "volume": 1.0
-      },
-      {
-        "name": "minecraft:mob/ravager/death3",
-        "pitch": 0.65,
-        "volume": 1.0
+        "name": "skywyrms:dragon/ember/death2"
       }
     ]
   },
@@ -73,34 +42,13 @@
     "subtitle": "subtitles.skywyrms.dragon.ember.roar",
     "sounds": [
       {
-        "name": "minecraft:mob/ravager/roar1",
-        "pitch": 0.72,
-        "volume": 1.0
+        "name": "skywyrms:dragon/ember/roar1"
       },
       {
-        "name": "minecraft:mob/ravager/roar2",
-        "pitch": 0.72,
-        "volume": 1.0
+        "name": "skywyrms:dragon/ember/roar2"
       },
       {
-        "name": "minecraft:mob/ravager/roar3",
-        "pitch": 0.72,
-        "volume": 1.0
-      },
-      {
-        "name": "minecraft:mob/ravager/roar4",
-        "pitch": 0.72,
-        "volume": 1.0
-      },
-      {
-        "name": "minecraft:mob/enderdragon/growl1",
-        "pitch": 0.8,
-        "volume": 1.0
-      },
-      {
-        "name": "minecraft:mob/enderdragon/growl2",
-        "pitch": 0.8,
-        "volume": 1.0
+        "name": "skywyrms:dragon/ember/roar3"
       }
     ]
   },
@@ -108,24 +56,16 @@
     "subtitle": "subtitles.skywyrms.dragon.ember.baby",
     "sounds": [
       {
-        "name": "minecraft:mob/enderdragon/growl1",
-        "pitch": 1.55,
-        "volume": 0.6
+        "name": "skywyrms:dragon/ember/baby1",
+        "volume": 0.7
       },
       {
-        "name": "minecraft:mob/enderdragon/growl2",
-        "pitch": 1.55,
-        "volume": 0.6
+        "name": "skywyrms:dragon/ember/baby2",
+        "volume": 0.7
       },
       {
-        "name": "minecraft:mob/enderdragon/growl3",
-        "pitch": 1.55,
-        "volume": 0.6
-      },
-      {
-        "name": "minecraft:mob/enderdragon/growl4",
-        "pitch": 1.55,
-        "volume": 0.6
+        "name": "skywyrms:dragon/ember/baby3",
+        "volume": 0.7
       }
     ]
   },
@@ -133,34 +73,13 @@
     "subtitle": "subtitles.skywyrms.dragon.frost.ambient",
     "sounds": [
       {
-        "name": "minecraft:mob/polarbear/idle1",
-        "pitch": 0.72,
-        "volume": 1.0
+        "name": "skywyrms:dragon/frost/ambient1"
       },
       {
-        "name": "minecraft:mob/polarbear/idle2",
-        "pitch": 0.72,
-        "volume": 1.0
+        "name": "skywyrms:dragon/frost/ambient2"
       },
       {
-        "name": "minecraft:mob/polarbear/idle3",
-        "pitch": 0.72,
-        "volume": 1.0
-      },
-      {
-        "name": "minecraft:mob/polarbear/idle4",
-        "pitch": 0.72,
-        "volume": 1.0
-      },
-      {
-        "name": "minecraft:mob/enderdragon/growl3",
-        "pitch": 1.15,
-        "volume": 1.0
-      },
-      {
-        "name": "minecraft:mob/enderdragon/growl4",
-        "pitch": 1.15,
-        "volume": 1.0
+        "name": "skywyrms:dragon/frost/ambient3"
       }
     ]
   },
@@ -168,24 +87,13 @@
     "subtitle": "subtitles.skywyrms.dragon.frost.hurt",
     "sounds": [
       {
-        "name": "minecraft:mob/polarbear/hurt1",
-        "pitch": 0.78,
-        "volume": 1.0
+        "name": "skywyrms:dragon/frost/hurt1"
       },
       {
-        "name": "minecraft:mob/polarbear/hurt2",
-        "pitch": 0.78,
-        "volume": 1.0
+        "name": "skywyrms:dragon/frost/hurt2"
       },
       {
-        "name": "minecraft:mob/polarbear/hurt3",
-        "pitch": 0.78,
-        "volume": 1.0
-      },
-      {
-        "name": "minecraft:mob/polarbear/hurt4",
-        "pitch": 0.78,
-        "volume": 1.0
+        "name": "skywyrms:dragon/frost/hurt3"
       }
     ]
   },
@@ -193,19 +101,10 @@
     "subtitle": "subtitles.skywyrms.dragon.frost.death",
     "sounds": [
       {
-        "name": "minecraft:mob/polarbear/death1",
-        "pitch": 0.65,
-        "volume": 1.0
+        "name": "skywyrms:dragon/frost/death1"
       },
       {
-        "name": "minecraft:mob/polarbear/death2",
-        "pitch": 0.65,
-        "volume": 1.0
-      },
-      {
-        "name": "minecraft:mob/polarbear/death3",
-        "pitch": 0.65,
-        "volume": 1.0
+        "name": "skywyrms:dragon/frost/death2"
       }
     ]
   },
@@ -213,29 +112,13 @@
     "subtitle": "subtitles.skywyrms.dragon.frost.roar",
     "sounds": [
       {
-        "name": "minecraft:mob/polarbear/warning1",
-        "pitch": 0.72,
-        "volume": 1.0
+        "name": "skywyrms:dragon/frost/roar1"
       },
       {
-        "name": "minecraft:mob/polarbear/warning2",
-        "pitch": 0.72,
-        "volume": 1.0
+        "name": "skywyrms:dragon/frost/roar2"
       },
       {
-        "name": "minecraft:mob/polarbear/warning3",
-        "pitch": 0.72,
-        "volume": 1.0
-      },
-      {
-        "name": "minecraft:mob/enderdragon/growl1",
-        "pitch": 1.12,
-        "volume": 1.0
-      },
-      {
-        "name": "minecraft:mob/enderdragon/growl2",
-        "pitch": 1.12,
-        "volume": 1.0
+        "name": "skywyrms:dragon/frost/roar3"
       }
     ]
   },
@@ -243,24 +126,16 @@
     "subtitle": "subtitles.skywyrms.dragon.frost.baby",
     "sounds": [
       {
-        "name": "minecraft:mob/polarbear/idle1",
-        "pitch": 1.35,
-        "volume": 0.6
+        "name": "skywyrms:dragon/frost/baby1",
+        "volume": 0.7
       },
       {
-        "name": "minecraft:mob/polarbear/idle2",
-        "pitch": 1.35,
-        "volume": 0.6
+        "name": "skywyrms:dragon/frost/baby2",
+        "volume": 0.7
       },
       {
-        "name": "minecraft:mob/polarbear/idle3",
-        "pitch": 1.35,
-        "volume": 0.6
-      },
-      {
-        "name": "minecraft:mob/polarbear/idle4",
-        "pitch": 1.35,
-        "volume": 0.6
+        "name": "skywyrms:dragon/frost/baby3",
+        "volume": 0.7
       }
     ]
   },
@@ -268,24 +143,13 @@
     "subtitle": "subtitles.skywyrms.dragon.storm.ambient",
     "sounds": [
       {
-        "name": "minecraft:mob/enderdragon/growl1",
-        "pitch": 1.0,
-        "volume": 1.0
+        "name": "skywyrms:dragon/storm/ambient1"
       },
       {
-        "name": "minecraft:mob/enderdragon/growl2",
-        "pitch": 1.0,
-        "volume": 1.0
+        "name": "skywyrms:dragon/storm/ambient2"
       },
       {
-        "name": "minecraft:mob/enderdragon/growl3",
-        "pitch": 1.0,
-        "volume": 1.0
-      },
-      {
-        "name": "minecraft:mob/enderdragon/growl4",
-        "pitch": 1.0,
-        "volume": 1.0
+        "name": "skywyrms:dragon/storm/ambient3"
       }
     ]
   },
@@ -293,24 +157,13 @@
     "subtitle": "subtitles.skywyrms.dragon.storm.hurt",
     "sounds": [
       {
-        "name": "minecraft:mob/enderdragon/hit1",
-        "pitch": 1.05,
-        "volume": 1.0
+        "name": "skywyrms:dragon/storm/hurt1"
       },
       {
-        "name": "minecraft:mob/enderdragon/hit2",
-        "pitch": 1.05,
-        "volume": 1.0
+        "name": "skywyrms:dragon/storm/hurt2"
       },
       {
-        "name": "minecraft:mob/enderdragon/hit3",
-        "pitch": 1.05,
-        "volume": 1.0
-      },
-      {
-        "name": "minecraft:mob/enderdragon/hit4",
-        "pitch": 1.05,
-        "volume": 1.0
+        "name": "skywyrms:dragon/storm/hurt3"
       }
     ]
   },
@@ -318,19 +171,10 @@
     "subtitle": "subtitles.skywyrms.dragon.storm.death",
     "sounds": [
       {
-        "name": "minecraft:mob/ravager/death1",
-        "pitch": 0.8,
-        "volume": 1.0
+        "name": "skywyrms:dragon/storm/death1"
       },
       {
-        "name": "minecraft:mob/ravager/death2",
-        "pitch": 0.8,
-        "volume": 1.0
-      },
-      {
-        "name": "minecraft:mob/ravager/death3",
-        "pitch": 0.8,
-        "volume": 1.0
+        "name": "skywyrms:dragon/storm/death2"
       }
     ]
   },
@@ -338,34 +182,13 @@
     "subtitle": "subtitles.skywyrms.dragon.storm.roar",
     "sounds": [
       {
-        "name": "minecraft:mob/ravager/roar1",
-        "pitch": 0.88,
-        "volume": 1.0
+        "name": "skywyrms:dragon/storm/roar1"
       },
       {
-        "name": "minecraft:mob/ravager/roar2",
-        "pitch": 0.88,
-        "volume": 1.0
+        "name": "skywyrms:dragon/storm/roar2"
       },
       {
-        "name": "minecraft:mob/ravager/roar3",
-        "pitch": 0.88,
-        "volume": 1.0
-      },
-      {
-        "name": "minecraft:mob/ravager/roar4",
-        "pitch": 0.88,
-        "volume": 1.0
-      },
-      {
-        "name": "minecraft:mob/enderdragon/growl1",
-        "pitch": 1.0,
-        "volume": 1.0
-      },
-      {
-        "name": "minecraft:mob/enderdragon/growl2",
-        "pitch": 1.0,
-        "volume": 1.0
+        "name": "skywyrms:dragon/storm/roar3"
       }
     ]
   },
@@ -373,24 +196,16 @@
     "subtitle": "subtitles.skywyrms.dragon.storm.baby",
     "sounds": [
       {
-        "name": "minecraft:mob/enderdragon/growl1",
-        "pitch": 1.65,
-        "volume": 0.6
+        "name": "skywyrms:dragon/storm/baby1",
+        "volume": 0.7
       },
       {
-        "name": "minecraft:mob/enderdragon/growl2",
-        "pitch": 1.65,
-        "volume": 0.6
+        "name": "skywyrms:dragon/storm/baby2",
+        "volume": 0.7
       },
       {
-        "name": "minecraft:mob/enderdragon/growl3",
-        "pitch": 1.65,
-        "volume": 0.6
-      },
-      {
-        "name": "minecraft:mob/enderdragon/growl4",
-        "pitch": 1.65,
-        "volume": 0.6
+        "name": "skywyrms:dragon/storm/baby3",
+        "volume": 0.7
       }
     ]
   },
@@ -398,44 +213,13 @@
     "subtitle": "subtitles.skywyrms.dragon.thorn.ambient",
     "sounds": [
       {
-        "name": "minecraft:mob/ravager/idle1",
-        "pitch": 0.72,
-        "volume": 1.0
+        "name": "skywyrms:dragon/thorn/ambient1"
       },
       {
-        "name": "minecraft:mob/ravager/idle2",
-        "pitch": 0.72,
-        "volume": 1.0
+        "name": "skywyrms:dragon/thorn/ambient2"
       },
       {
-        "name": "minecraft:mob/ravager/idle3",
-        "pitch": 0.72,
-        "volume": 1.0
-      },
-      {
-        "name": "minecraft:mob/ravager/idle4",
-        "pitch": 0.72,
-        "volume": 1.0
-      },
-      {
-        "name": "minecraft:mob/ravager/idle5",
-        "pitch": 0.72,
-        "volume": 1.0
-      },
-      {
-        "name": "minecraft:mob/ravager/idle6",
-        "pitch": 0.72,
-        "volume": 1.0
-      },
-      {
-        "name": "minecraft:mob/ravager/idle7",
-        "pitch": 0.72,
-        "volume": 1.0
-      },
-      {
-        "name": "minecraft:mob/ravager/idle8",
-        "pitch": 0.72,
-        "volume": 1.0
+        "name": "skywyrms:dragon/thorn/ambient3"
       }
     ]
   },
@@ -443,24 +227,13 @@
     "subtitle": "subtitles.skywyrms.dragon.thorn.hurt",
     "sounds": [
       {
-        "name": "minecraft:mob/ravager/hurt1",
-        "pitch": 0.72,
-        "volume": 1.0
+        "name": "skywyrms:dragon/thorn/hurt1"
       },
       {
-        "name": "minecraft:mob/ravager/hurt2",
-        "pitch": 0.72,
-        "volume": 1.0
+        "name": "skywyrms:dragon/thorn/hurt2"
       },
       {
-        "name": "minecraft:mob/ravager/hurt3",
-        "pitch": 0.72,
-        "volume": 1.0
-      },
-      {
-        "name": "minecraft:mob/ravager/hurt4",
-        "pitch": 0.72,
-        "volume": 1.0
+        "name": "skywyrms:dragon/thorn/hurt3"
       }
     ]
   },
@@ -468,19 +241,10 @@
     "subtitle": "subtitles.skywyrms.dragon.thorn.death",
     "sounds": [
       {
-        "name": "minecraft:mob/ravager/death1",
-        "pitch": 0.6,
-        "volume": 1.0
+        "name": "skywyrms:dragon/thorn/death1"
       },
       {
-        "name": "minecraft:mob/ravager/death2",
-        "pitch": 0.6,
-        "volume": 1.0
-      },
-      {
-        "name": "minecraft:mob/ravager/death3",
-        "pitch": 0.6,
-        "volume": 1.0
+        "name": "skywyrms:dragon/thorn/death2"
       }
     ]
   },
@@ -488,24 +252,13 @@
     "subtitle": "subtitles.skywyrms.dragon.thorn.roar",
     "sounds": [
       {
-        "name": "minecraft:mob/ravager/roar1",
-        "pitch": 0.62,
-        "volume": 1.0
+        "name": "skywyrms:dragon/thorn/roar1"
       },
       {
-        "name": "minecraft:mob/ravager/roar2",
-        "pitch": 0.62,
-        "volume": 1.0
+        "name": "skywyrms:dragon/thorn/roar2"
       },
       {
-        "name": "minecraft:mob/ravager/roar3",
-        "pitch": 0.62,
-        "volume": 1.0
-      },
-      {
-        "name": "minecraft:mob/ravager/roar4",
-        "pitch": 0.62,
-        "volume": 1.0
+        "name": "skywyrms:dragon/thorn/roar3"
       }
     ]
   },
@@ -513,44 +266,16 @@
     "subtitle": "subtitles.skywyrms.dragon.thorn.baby",
     "sounds": [
       {
-        "name": "minecraft:mob/ravager/idle1",
-        "pitch": 1.45,
-        "volume": 0.6
+        "name": "skywyrms:dragon/thorn/baby1",
+        "volume": 0.7
       },
       {
-        "name": "minecraft:mob/ravager/idle2",
-        "pitch": 1.45,
-        "volume": 0.6
+        "name": "skywyrms:dragon/thorn/baby2",
+        "volume": 0.7
       },
       {
-        "name": "minecraft:mob/ravager/idle3",
-        "pitch": 1.45,
-        "volume": 0.6
-      },
-      {
-        "name": "minecraft:mob/ravager/idle4",
-        "pitch": 1.45,
-        "volume": 0.6
-      },
-      {
-        "name": "minecraft:mob/ravager/idle5",
-        "pitch": 1.45,
-        "volume": 0.6
-      },
-      {
-        "name": "minecraft:mob/ravager/idle6",
-        "pitch": 1.45,
-        "volume": 0.6
-      },
-      {
-        "name": "minecraft:mob/ravager/idle7",
-        "pitch": 1.45,
-        "volume": 0.6
-      },
-      {
-        "name": "minecraft:mob/ravager/idle8",
-        "pitch": 1.45,
-        "volume": 0.6
+        "name": "skywyrms:dragon/thorn/baby3",
+        "volume": 0.7
       }
     ]
   },
@@ -558,29 +283,13 @@
     "subtitle": "subtitles.skywyrms.dragon.void.ambient",
     "sounds": [
       {
-        "name": "minecraft:mob/warden/ambient_1",
-        "pitch": 0.9,
-        "volume": 1.0
+        "name": "skywyrms:dragon/void/ambient1"
       },
       {
-        "name": "minecraft:mob/warden/ambient_2",
-        "pitch": 0.9,
-        "volume": 1.0
+        "name": "skywyrms:dragon/void/ambient2"
       },
       {
-        "name": "minecraft:mob/warden/ambient_4",
-        "pitch": 0.9,
-        "volume": 1.0
-      },
-      {
-        "name": "minecraft:mob/warden/ambient_5",
-        "pitch": 0.9,
-        "volume": 1.0
-      },
-      {
-        "name": "minecraft:mob/warden/ambient_8",
-        "pitch": 0.9,
-        "volume": 1.0
+        "name": "skywyrms:dragon/void/ambient3"
       }
     ]
   },
@@ -588,24 +297,13 @@
     "subtitle": "subtitles.skywyrms.dragon.void.hurt",
     "sounds": [
       {
-        "name": "minecraft:mob/enderdragon/hit1",
-        "pitch": 0.72,
-        "volume": 1.0
+        "name": "skywyrms:dragon/void/hurt1"
       },
       {
-        "name": "minecraft:mob/enderdragon/hit2",
-        "pitch": 0.72,
-        "volume": 1.0
+        "name": "skywyrms:dragon/void/hurt2"
       },
       {
-        "name": "minecraft:mob/enderdragon/hit3",
-        "pitch": 0.72,
-        "volume": 1.0
-      },
-      {
-        "name": "minecraft:mob/enderdragon/hit4",
-        "pitch": 0.72,
-        "volume": 1.0
+        "name": "skywyrms:dragon/void/hurt3"
       }
     ]
   },
@@ -613,14 +311,10 @@
     "subtitle": "subtitles.skywyrms.dragon.void.death",
     "sounds": [
       {
-        "name": "minecraft:mob/warden/death_1",
-        "pitch": 0.9,
-        "volume": 1.0
+        "name": "skywyrms:dragon/void/death1"
       },
       {
-        "name": "minecraft:mob/warden/death_2",
-        "pitch": 0.9,
-        "volume": 1.0
+        "name": "skywyrms:dragon/void/death2"
       }
     ]
   },
@@ -628,24 +322,13 @@
     "subtitle": "subtitles.skywyrms.dragon.void.roar",
     "sounds": [
       {
-        "name": "minecraft:mob/warden/roar_1",
-        "pitch": 0.95,
-        "volume": 1.0
+        "name": "skywyrms:dragon/void/roar1"
       },
       {
-        "name": "minecraft:mob/warden/roar_2",
-        "pitch": 0.95,
-        "volume": 1.0
+        "name": "skywyrms:dragon/void/roar2"
       },
       {
-        "name": "minecraft:mob/warden/roar_3",
-        "pitch": 0.95,
-        "volume": 1.0
-      },
-      {
-        "name": "minecraft:mob/warden/roar_4",
-        "pitch": 0.95,
-        "volume": 1.0
+        "name": "skywyrms:dragon/void/roar3"
       }
     ]
   },
@@ -653,24 +336,16 @@
     "subtitle": "subtitles.skywyrms.dragon.void.baby",
     "sounds": [
       {
-        "name": "minecraft:mob/enderdragon/growl1",
-        "pitch": 1.4,
-        "volume": 0.6
+        "name": "skywyrms:dragon/void/baby1",
+        "volume": 0.7
       },
       {
-        "name": "minecraft:mob/enderdragon/growl2",
-        "pitch": 1.4,
-        "volume": 0.6
+        "name": "skywyrms:dragon/void/baby2",
+        "volume": 0.7
       },
       {
-        "name": "minecraft:mob/enderdragon/growl3",
-        "pitch": 1.4,
-        "volume": 0.6
-      },
-      {
-        "name": "minecraft:mob/enderdragon/growl4",
-        "pitch": 1.4,
-        "volume": 0.6
+        "name": "skywyrms:dragon/void/baby3",
+        "volume": 0.7
       }
     ]
   },
@@ -678,44 +353,13 @@
     "subtitle": "subtitles.skywyrms.dragon.tide.ambient",
     "sounds": [
       {
-        "name": "minecraft:mob/guardian/elder_idle1",
-        "pitch": 0.8,
-        "volume": 1.0
+        "name": "skywyrms:dragon/tide/ambient1"
       },
       {
-        "name": "minecraft:mob/guardian/elder_idle2",
-        "pitch": 0.8,
-        "volume": 1.0
+        "name": "skywyrms:dragon/tide/ambient2"
       },
       {
-        "name": "minecraft:mob/guardian/elder_idle3",
-        "pitch": 0.8,
-        "volume": 1.0
-      },
-      {
-        "name": "minecraft:mob/guardian/elder_idle4",
-        "pitch": 0.8,
-        "volume": 1.0
-      },
-      {
-        "name": "minecraft:mob/enderdragon/growl1",
-        "pitch": 0.95,
-        "volume": 1.0
-      },
-      {
-        "name": "minecraft:mob/enderdragon/growl2",
-        "pitch": 0.95,
-        "volume": 1.0
-      },
-      {
-        "name": "minecraft:mob/enderdragon/growl3",
-        "pitch": 0.95,
-        "volume": 1.0
-      },
-      {
-        "name": "minecraft:mob/enderdragon/growl4",
-        "pitch": 0.95,
-        "volume": 1.0
+        "name": "skywyrms:dragon/tide/ambient3"
       }
     ]
   },
@@ -723,24 +367,13 @@
     "subtitle": "subtitles.skywyrms.dragon.tide.hurt",
     "sounds": [
       {
-        "name": "minecraft:mob/guardian/elder_hit1",
-        "pitch": 0.85,
-        "volume": 1.0
+        "name": "skywyrms:dragon/tide/hurt1"
       },
       {
-        "name": "minecraft:mob/guardian/elder_hit2",
-        "pitch": 0.85,
-        "volume": 1.0
+        "name": "skywyrms:dragon/tide/hurt2"
       },
       {
-        "name": "minecraft:mob/guardian/elder_hit3",
-        "pitch": 0.85,
-        "volume": 1.0
-      },
-      {
-        "name": "minecraft:mob/guardian/elder_hit4",
-        "pitch": 0.85,
-        "volume": 1.0
+        "name": "skywyrms:dragon/tide/hurt3"
       }
     ]
   },
@@ -748,9 +381,10 @@
     "subtitle": "subtitles.skywyrms.dragon.tide.death",
     "sounds": [
       {
-        "name": "minecraft:mob/guardian/elder_death",
-        "pitch": 0.8,
-        "volume": 1.0
+        "name": "skywyrms:dragon/tide/death1"
+      },
+      {
+        "name": "skywyrms:dragon/tide/death2"
       }
     ]
   },
@@ -758,34 +392,13 @@
     "subtitle": "subtitles.skywyrms.dragon.tide.roar",
     "sounds": [
       {
-        "name": "minecraft:mob/enderdragon/growl1",
-        "pitch": 0.92,
-        "volume": 1.0
+        "name": "skywyrms:dragon/tide/roar1"
       },
       {
-        "name": "minecraft:mob/enderdragon/growl2",
-        "pitch": 0.92,
-        "volume": 1.0
+        "name": "skywyrms:dragon/tide/roar2"
       },
       {
-        "name": "minecraft:mob/enderdragon/growl3",
-        "pitch": 0.92,
-        "volume": 1.0
-      },
-      {
-        "name": "minecraft:mob/enderdragon/growl4",
-        "pitch": 0.92,
-        "volume": 1.0
-      },
-      {
-        "name": "minecraft:mob/guardian/elder_idle1",
-        "pitch": 0.7,
-        "volume": 1.0
-      },
-      {
-        "name": "minecraft:mob/guardian/elder_idle2",
-        "pitch": 0.7,
-        "volume": 1.0
+        "name": "skywyrms:dragon/tide/roar3"
       }
     ]
   },
@@ -793,29 +406,16 @@
     "subtitle": "subtitles.skywyrms.dragon.tide.baby",
     "sounds": [
       {
-        "name": "minecraft:mob/dolphin/idle3",
-        "pitch": 1.0,
-        "volume": 0.8
+        "name": "skywyrms:dragon/tide/baby1",
+        "volume": 0.7
       },
       {
-        "name": "minecraft:mob/dolphin/idle4",
-        "pitch": 1.0,
-        "volume": 0.8
+        "name": "skywyrms:dragon/tide/baby2",
+        "volume": 0.7
       },
       {
-        "name": "minecraft:mob/dolphin/idle6",
-        "pitch": 1.0,
-        "volume": 0.8
-      },
-      {
-        "name": "minecraft:mob/dolphin/idle_water7",
-        "pitch": 1.0,
-        "volume": 0.8
-      },
-      {
-        "name": "minecraft:mob/dolphin/idle_water8",
-        "pitch": 1.0,
-        "volume": 0.8
+        "name": "skywyrms:dragon/tide/baby3",
+        "volume": 0.7
       }
     ]
   },
@@ -823,44 +423,13 @@
     "subtitle": "subtitles.skywyrms.dragon.stone.ambient",
     "sounds": [
       {
-        "name": "minecraft:mob/ravager/idle1",
-        "pitch": 0.55,
-        "volume": 1.0
+        "name": "skywyrms:dragon/stone/ambient1"
       },
       {
-        "name": "minecraft:mob/ravager/idle2",
-        "pitch": 0.55,
-        "volume": 1.0
+        "name": "skywyrms:dragon/stone/ambient2"
       },
       {
-        "name": "minecraft:mob/ravager/idle3",
-        "pitch": 0.55,
-        "volume": 1.0
-      },
-      {
-        "name": "minecraft:mob/ravager/idle4",
-        "pitch": 0.55,
-        "volume": 1.0
-      },
-      {
-        "name": "minecraft:mob/ravager/idle5",
-        "pitch": 0.55,
-        "volume": 1.0
-      },
-      {
-        "name": "minecraft:mob/ravager/idle6",
-        "pitch": 0.55,
-        "volume": 1.0
-      },
-      {
-        "name": "minecraft:mob/ravager/idle7",
-        "pitch": 0.55,
-        "volume": 1.0
-      },
-      {
-        "name": "minecraft:mob/ravager/idle8",
-        "pitch": 0.55,
-        "volume": 1.0
+        "name": "skywyrms:dragon/stone/ambient3"
       }
     ]
   },
@@ -868,24 +437,13 @@
     "subtitle": "subtitles.skywyrms.dragon.stone.hurt",
     "sounds": [
       {
-        "name": "minecraft:mob/ravager/hurt1",
-        "pitch": 0.56,
-        "volume": 1.0
+        "name": "skywyrms:dragon/stone/hurt1"
       },
       {
-        "name": "minecraft:mob/ravager/hurt2",
-        "pitch": 0.56,
-        "volume": 1.0
+        "name": "skywyrms:dragon/stone/hurt2"
       },
       {
-        "name": "minecraft:mob/ravager/hurt3",
-        "pitch": 0.56,
-        "volume": 1.0
-      },
-      {
-        "name": "minecraft:mob/ravager/hurt4",
-        "pitch": 0.56,
-        "volume": 1.0
+        "name": "skywyrms:dragon/stone/hurt3"
       }
     ]
   },
@@ -893,19 +451,10 @@
     "subtitle": "subtitles.skywyrms.dragon.stone.death",
     "sounds": [
       {
-        "name": "minecraft:mob/ravager/death1",
-        "pitch": 0.5,
-        "volume": 1.0
+        "name": "skywyrms:dragon/stone/death1"
       },
       {
-        "name": "minecraft:mob/ravager/death2",
-        "pitch": 0.5,
-        "volume": 1.0
-      },
-      {
-        "name": "minecraft:mob/ravager/death3",
-        "pitch": 0.5,
-        "volume": 1.0
+        "name": "skywyrms:dragon/stone/death2"
       }
     ]
   },
@@ -913,24 +462,13 @@
     "subtitle": "subtitles.skywyrms.dragon.stone.roar",
     "sounds": [
       {
-        "name": "minecraft:mob/ravager/roar1",
-        "pitch": 0.5,
-        "volume": 1.0
+        "name": "skywyrms:dragon/stone/roar1"
       },
       {
-        "name": "minecraft:mob/ravager/roar2",
-        "pitch": 0.5,
-        "volume": 1.0
+        "name": "skywyrms:dragon/stone/roar2"
       },
       {
-        "name": "minecraft:mob/ravager/roar3",
-        "pitch": 0.5,
-        "volume": 1.0
-      },
-      {
-        "name": "minecraft:mob/ravager/roar4",
-        "pitch": 0.5,
-        "volume": 1.0
+        "name": "skywyrms:dragon/stone/roar3"
       }
     ]
   },
@@ -938,44 +476,16 @@
     "subtitle": "subtitles.skywyrms.dragon.stone.baby",
     "sounds": [
       {
-        "name": "minecraft:mob/ravager/idle1",
-        "pitch": 1.3,
-        "volume": 0.6
+        "name": "skywyrms:dragon/stone/baby1",
+        "volume": 0.7
       },
       {
-        "name": "minecraft:mob/ravager/idle2",
-        "pitch": 1.3,
-        "volume": 0.6
+        "name": "skywyrms:dragon/stone/baby2",
+        "volume": 0.7
       },
       {
-        "name": "minecraft:mob/ravager/idle3",
-        "pitch": 1.3,
-        "volume": 0.6
-      },
-      {
-        "name": "minecraft:mob/ravager/idle4",
-        "pitch": 1.3,
-        "volume": 0.6
-      },
-      {
-        "name": "minecraft:mob/ravager/idle5",
-        "pitch": 1.3,
-        "volume": 0.6
-      },
-      {
-        "name": "minecraft:mob/ravager/idle6",
-        "pitch": 1.3,
-        "volume": 0.6
-      },
-      {
-        "name": "minecraft:mob/ravager/idle7",
-        "pitch": 1.3,
-        "volume": 0.6
-      },
-      {
-        "name": "minecraft:mob/ravager/idle8",
-        "pitch": 1.3,
-        "volume": 0.6
+        "name": "skywyrms:dragon/stone/baby3",
+        "volume": 0.7
       }
     ]
   },
@@ -983,24 +493,13 @@
     "subtitle": "subtitles.skywyrms.dragon.gale.ambient",
     "sounds": [
       {
-        "name": "minecraft:mob/enderdragon/growl1",
-        "pitch": 1.22,
-        "volume": 1.0
+        "name": "skywyrms:dragon/gale/ambient1"
       },
       {
-        "name": "minecraft:mob/enderdragon/growl2",
-        "pitch": 1.22,
-        "volume": 1.0
+        "name": "skywyrms:dragon/gale/ambient2"
       },
       {
-        "name": "minecraft:mob/enderdragon/growl3",
-        "pitch": 1.22,
-        "volume": 1.0
-      },
-      {
-        "name": "minecraft:mob/enderdragon/growl4",
-        "pitch": 1.22,
-        "volume": 1.0
+        "name": "skywyrms:dragon/gale/ambient3"
       }
     ]
   },
@@ -1008,24 +507,13 @@
     "subtitle": "subtitles.skywyrms.dragon.gale.hurt",
     "sounds": [
       {
-        "name": "minecraft:mob/enderdragon/hit1",
-        "pitch": 1.28,
-        "volume": 1.0
+        "name": "skywyrms:dragon/gale/hurt1"
       },
       {
-        "name": "minecraft:mob/enderdragon/hit2",
-        "pitch": 1.28,
-        "volume": 1.0
+        "name": "skywyrms:dragon/gale/hurt2"
       },
       {
-        "name": "minecraft:mob/enderdragon/hit3",
-        "pitch": 1.28,
-        "volume": 1.0
-      },
-      {
-        "name": "minecraft:mob/enderdragon/hit4",
-        "pitch": 1.28,
-        "volume": 1.0
+        "name": "skywyrms:dragon/gale/hurt3"
       }
     ]
   },
@@ -1033,19 +521,10 @@
     "subtitle": "subtitles.skywyrms.dragon.gale.death",
     "sounds": [
       {
-        "name": "minecraft:mob/ravager/death1",
-        "pitch": 0.98,
-        "volume": 1.0
+        "name": "skywyrms:dragon/gale/death1"
       },
       {
-        "name": "minecraft:mob/ravager/death2",
-        "pitch": 0.98,
-        "volume": 1.0
-      },
-      {
-        "name": "minecraft:mob/ravager/death3",
-        "pitch": 0.98,
-        "volume": 1.0
+        "name": "skywyrms:dragon/gale/death2"
       }
     ]
   },
@@ -1053,24 +532,13 @@
     "subtitle": "subtitles.skywyrms.dragon.gale.roar",
     "sounds": [
       {
-        "name": "minecraft:mob/ravager/roar1",
-        "pitch": 1.08,
-        "volume": 1.0
+        "name": "skywyrms:dragon/gale/roar1"
       },
       {
-        "name": "minecraft:mob/ravager/roar2",
-        "pitch": 1.08,
-        "volume": 1.0
+        "name": "skywyrms:dragon/gale/roar2"
       },
       {
-        "name": "minecraft:mob/ravager/roar3",
-        "pitch": 1.08,
-        "volume": 1.0
-      },
-      {
-        "name": "minecraft:mob/ravager/roar4",
-        "pitch": 1.08,
-        "volume": 1.0
+        "name": "skywyrms:dragon/gale/roar3"
       }
     ]
   },
@@ -1078,24 +546,16 @@
     "subtitle": "subtitles.skywyrms.dragon.gale.baby",
     "sounds": [
       {
-        "name": "minecraft:mob/enderdragon/growl1",
-        "pitch": 1.85,
-        "volume": 0.6
+        "name": "skywyrms:dragon/gale/baby1",
+        "volume": 0.7
       },
       {
-        "name": "minecraft:mob/enderdragon/growl2",
-        "pitch": 1.85,
-        "volume": 0.6
+        "name": "skywyrms:dragon/gale/baby2",
+        "volume": 0.7
       },
       {
-        "name": "minecraft:mob/enderdragon/growl3",
-        "pitch": 1.85,
-        "volume": 0.6
-      },
-      {
-        "name": "minecraft:mob/enderdragon/growl4",
-        "pitch": 1.85,
-        "volume": 0.6
+        "name": "skywyrms:dragon/gale/baby3",
+        "volume": 0.7
       }
     ]
   },
@@ -1127,6 +587,20 @@
       },
       {
         "name": "skywyrms:dragon/step4"
+      }
+    ]
+  },
+  "dragon.gallop": {
+    "subtitle": "subtitles.skywyrms.dragon.gallop",
+    "sounds": [
+      {
+        "name": "skywyrms:dragon/gallop1"
+      },
+      {
+        "name": "skywyrms:dragon/gallop2"
+      },
+      {
+        "name": "skywyrms:dragon/gallop3"
       }
     ]
   },

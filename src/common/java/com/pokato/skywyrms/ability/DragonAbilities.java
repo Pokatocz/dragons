@@ -167,9 +167,17 @@ public final class DragonAbilities {
       Vec3 aim = dragon.aimPoint(range);
       Vec3 dir = direction(from, aim, dragon);
       Vec3 end = from.add(dir.scale(range));
+      Vec3 hit = firstHit(dragon, user, from, end);
+      return hit != null ? hit : end;
+   }
+
+   /** the first block or creature (one the dragon's abilities may hit) on the way from one point to another, or null */
+   private static Vec3 firstHit(DragonEntity dragon, LivingEntity user, Vec3 from, Vec3 end) {
+      boolean any = false;
       BlockHitResult block = clipBlocks(dragon, from, end, Fluid.NONE);
       if (block.getType() != Type.MISS) {
          end = block.getLocation();
+         any = true;
       }
 
       Vec3 best = end;
@@ -184,12 +192,63 @@ public final class DragonAbilities {
                if (distance < bestDistance) {
                   bestDistance = distance;
                   best = entity.getBoundingBox().getCenter();
+                  any = true;
                }
             }
          }
       }
 
-      return best;
+      return any ? best : null;
+   }
+
+   /**
+    * 2.0.6: where a thrown boulder or a spat glob of venom comes down. Up to 2.0.5 it burst at the end of its reach
+    * whatever was there - aimed at the sky or over a valley, in mid-air (reported 14 Dec: "only ever when it lands on the
+    * ground or hits a wall"). Now: what the straight way to the aim hits within its reach, as before; with nothing
+    * there it goes on from the end of its reach and falls, until it hits a block or a creature. Null when it never
+    * does (into the void, or out of the loaded world): then nothing bursts.
+    */
+   private static Vec3 landingPoint(DragonEntity dragon, Vec3 mouth, double range, double speed, double gravity) {
+      LivingEntity user = dragon.abilityUser();
+      Vec3 from = user != dragon ? user.getEyePosition() : mouth;
+      Vec3 dir = direction(from, dragon.aimPoint(range), dragon);
+      Vec3 at = from.add(dir.scale(range));
+      Vec3 hit = firstHit(dragon, user, from, at);
+      if (hit != null) {
+         return hit;
+      }
+
+      Level level = dragon.level();
+      Vec3 vel = dir.scale(speed);
+
+      for (int tick = 0; tick < 200; tick++) {
+         vel = new Vec3(vel.x * 0.97, vel.y - gravity, vel.z * 0.97); // (it slows and drops fast: thrown at the sky it comes down some 25-50 blocks on)
+         Vec3 next = at.add(vel);
+         //#if MC >= 12102
+         if (next.y < level.getMinY() - 16 || !level.hasChunkAt(BlockPos.containing(next))) {
+         //#else
+         if (next.y < level.getMinBuildHeight() - 16 || !level.hasChunkAt(BlockPos.containing(next))) {
+         //#endif
+            return null;
+         }
+
+         hit = firstHit(dragon, user, at, next);
+         if (hit != null) {
+            return hit;
+         }
+
+         at = next;
+      }
+
+      return null;
+   }
+
+   /** 2.0.6: where a shot that lands nowhere is last seen (for its flight on the clients): far along its aim, falling */
+   private static Vec3 lostPoint(DragonEntity dragon, Vec3 mouth, double range) {
+      LivingEntity user = dragon.abilityUser();
+      Vec3 from = user != dragon ? user.getEyePosition() : mouth;
+      Vec3 dir = direction(from, dragon.aimPoint(range), dragon);
+      return from.add(dir.scale(range * 2.5)).add(0.0, -range, 0.0);
    }
 
    /** 2.0: the looks of the breaths; set by the client (client/fx/Fx), a server has none */
@@ -207,9 +266,10 @@ public final class DragonAbilities {
 
    /** 2.0: ticks a spat or thrown thing is in the air - the server hits that much later, the client shows the flight */
    public static int flightTicks(DragonKind.Ability ability, double distance) {
+      // (2.0.6: past its straight reach - 48 blocks the boulder, 53 the venom - it falls on at the pace it had there)
       return ability == DragonKind.Ability.BOULDER
-         ? Math.max(5, Math.min(26, (int)Math.round(distance / 1.25)))
-         : Math.max(3, Math.min(18, (int)Math.round(distance / 1.7)));
+         ? Math.max(5, Math.min(26, (int)Math.round(distance / 1.25))) + (int)Math.round(Math.max(0.0, distance - 48.0) / 1.85)
+         : Math.max(3, Math.min(18, (int)Math.round(distance / 1.7))) + (int)Math.round(Math.max(0.0, distance - 53.0) / 2.94);
    }
 
    /**
@@ -641,14 +701,22 @@ public final class DragonAbilities {
    }
 
    private static boolean boulder(DragonEntity dragon, ServerLevel level, Vec3 mouth) {
-      Vec3 impact = impactPoint(dragon, mouth, 48.0);
+      Vec3 landing = landingPoint(dragon, mouth, 48.0, 1.85, 0.12);
+      Vec3 impact = landing != null ? landing : lostPoint(dragon, mouth, 48.0);
       fx(level, ModParticles.Style.EV_BOULDER_CAST, mouth, impact.subtract(mouth));
       sound(level, mouth, ModSounds.get("ability.boulder"), 2.2F, 0.95F + level.getRandom().nextFloat() * 0.1F);
-      dragon.runLater(flightTicks(DragonKind.Ability.BOULDER, mouth.distanceTo(impact)), () -> boulderImpact(dragon, level, impact));
+      if (landing != null) {
+         dragon.runLater(flightTicks(DragonKind.Ability.BOULDER, mouth.distanceTo(impact)), () -> boulderImpact(dragon, level, impact));
+      }
+
       return true;
    }
 
+   /** where the last boulder or glob of venom came down (the game test reads it) */
+   public static volatile Vec3 lastImpact;
+
    private static void boulderImpact(DragonEntity dragon, ServerLevel level, Vec3 impact) {
+      lastImpact = impact;
       sound(level, impact, ModSounds.get("ability.boulder_hit"), 2.6F, 0.9F + level.getRandom().nextFloat() * 0.15F);
       accentBurst(dragon, level, impact, 22);
       float power = dragon.abilityPower();
@@ -696,14 +764,19 @@ public final class DragonAbilities {
    }
 
    private static boolean venom(DragonEntity dragon, ServerLevel level, Vec3 mouth) {
-      Vec3 impact = impactPoint(dragon, mouth, 53.0);
+      Vec3 landing = landingPoint(dragon, mouth, 53.0, 2.94, 0.14);
+      Vec3 impact = landing != null ? landing : lostPoint(dragon, mouth, 53.0);
       fx(level, ModParticles.Style.EV_VENOM_CAST, mouth, impact.subtract(mouth));
       sound(level, mouth, ModSounds.get("ability.venom_spit"), 2.0F, 0.95F + level.getRandom().nextFloat() * 0.1F);
-      dragon.runLater(flightTicks(DragonKind.Ability.VENOM_SPIT, mouth.distanceTo(impact)), () -> venomImpact(dragon, level, impact));
+      if (landing != null) {
+         dragon.runLater(flightTicks(DragonKind.Ability.VENOM_SPIT, mouth.distanceTo(impact)), () -> venomImpact(dragon, level, impact));
+      }
+
       return true;
    }
 
    private static void venomImpact(DragonEntity dragon, ServerLevel level, Vec3 impact) {
+      lastImpact = impact;
       sound(level, impact, ModSounds.get("ability.venom_splat"), 1.8F, 0.95F + level.getRandom().nextFloat() * 0.1F);
       accentBurst(dragon, level, impact, 20);
 

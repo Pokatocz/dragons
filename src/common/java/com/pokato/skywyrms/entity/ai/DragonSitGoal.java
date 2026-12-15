@@ -17,6 +17,12 @@ public class DragonSitGoal extends SitWhenOrderedToGoal {
    }
 
    public boolean canUse() {
+      // 2.0.6: the game's own goal also sits a pet down whenever its owner is not there (offline, another dimension).
+      // Right for a dragon that follows; one told to roam goes on roaming.
+      if (this.dragon.isWandering() && !this.dragon.isOrderedToSit()) {
+         return false;
+      }
+
       return !this.dragon.isInLove() && super.canUse();
    }
 

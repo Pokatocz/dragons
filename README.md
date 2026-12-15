@@ -41,4 +41,4 @@ Needs Python 3, a JDK 25 (`SKYWYRMS_JDK25`) and Gradle 9.7+ (`SKYWYRMS_GRADLE`).
 
 ## License
 
-Code: [MIT](LICENSE). The dragons' voices are Minecraft's own creature sounds, re-pitched and mixed; those remain Mojang's.
+Code: [MIT](LICENSE). Since 2.0.6 all sounds are the mod's own files (`src/resources/common/assets/skywyrms/sounds`); it no longer plays Minecraft's creature sounds for the dragons' voices.
