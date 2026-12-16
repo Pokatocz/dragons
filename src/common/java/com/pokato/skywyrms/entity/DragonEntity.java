@@ -120,7 +120,8 @@ import org.joml.Vector3f;
 public class DragonEntity extends TamableAnimal {
    public static final int MAX_ENERGY = 100;
    private static final float BREATH_COST = 1.25F;
-   private static final float BREATH_MIN_START = 15.0F;
+   /** the energy a breath needs to begin (once it is on, it goes on until there is none left) */
+   public static final float BREATH_MIN_START = 15.0F;
    private static final float ENERGY_REGEN = 0.55F;
    public static final byte EVENT_ROAR = 70;
    public static final byte EVENT_ABILITY_FLASH = 71;
@@ -1078,7 +1079,26 @@ public class DragonEntity extends TamableAnimal {
       return !this.isBaby() && super.canAttack(target);
    }
 
+   //#if MC < 12004
+   /**
+    * 2.0.7: Forge 1.20 to 1.20.3 puts a player who rides at the place of what they ride - at the dragon's feet - with
+    * every move of it, until the rider's next tick sets them on the seat again. Whatever was aimed between the two went
+    * out from there: every shot and every breath of a ridden dragon three to four blocks too low. So the riders are put
+    * on their seat before the dragon does anything.
+    */
+   private void seatRiders() {
+      if (!this.level().isClientSide()) {
+         for (Entity passenger : this.getPassengers()) {
+            this.positionRider(passenger);
+         }
+      }
+   }
+
+   //#endif
    public void tick() {
+      //#if MC < 12004
+      this.seatRiders();
+      //#endif
       super.tick();
       if (!this.isFlying() && this.getControllingPassenger() == null && com.pokato.skywyrms.rig3.Rig3Data.get(this.kind.id()) != null) {
          // 2.0: one heading for the whole dragon. The game lets the body of a standing mob follow its head while the
@@ -1395,7 +1415,7 @@ public class DragonEntity extends TamableAnimal {
          return false;
       } else if (this.isBreathing()) {
          return true;
-      } else if (!(this.energy < 15.0F) && !this.isInSittingPose()) {
+      } else if (!(this.energy < BREATH_MIN_START) && !this.isInSittingPose()) {
          this.breathTicks = 0;
          this.entityData.set(DATA_BREATHING, true);
          return true;
@@ -1422,6 +1442,9 @@ public class DragonEntity extends TamableAnimal {
    }
 
    public boolean castAbility() {
+      //#if MC < 12004
+      this.seatRiders();
+      //#endif
       if (!this.abilityAllowed()) {
          return false;
       } else if (this.abilityCooldown <= 0 && this.level() instanceof ServerLevel level) {

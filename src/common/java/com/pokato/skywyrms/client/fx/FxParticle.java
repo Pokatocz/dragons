@@ -73,6 +73,12 @@ public class FxParticle extends TextureSheetParticle {
    public static final int AXIS = 3;
    public static final int CROSS = 4;
    public static final int CUBE = 5;
+   /** 2.0.7: the mark where the ridden dragon will hit (AimMark) */
+   public static final int AIM = 6;
+   /** one "pixel" of the mark: half its width at a distance of one block (0.0022 is about 3.4 pixels at 1080 lines) */
+   private static final float AIM_PIXEL = 0.0022F;
+   /** the squares of the mark, in its pixels: a dot and four arms of three with a gap between */
+   private static final int[][] AIM_SHAPE = {{0, 0}, {3, 0}, {4, 0}, {5, 0}, {-3, 0}, {-4, 0}, {-5, 0}, {0, 3}, {0, 4}, {0, 5}, {0, -3}, {0, -4}, {0, -5}};
    private static final float HALF_PI = (float) (Math.PI / 2.0);
    private static final Vector3f SUN = new Vector3f(0.35F, 0.85F, 0.4F).normalize();
    /**
@@ -369,6 +375,23 @@ public class FxParticle extends TextureSheetParticle {
       //#if MC < 12109
       this.glowSeen = FxGlow.clock;
       //#endif
+      if (this.mode == AIM) {
+         if (!AimMark.keep(this)) {
+            this.remove();
+            return;
+         }
+
+         Vec3 at = AimMark.at(1.0F);
+         if (at != null) {
+            this.setPos(at.x, at.y, at.z);
+            this.xo = at.x;
+            this.yo = at.y;
+            this.zo = at.z;
+         }
+
+         return;
+      }
+
       if (this.delay > 0) {
          this.delay--;
          return;
@@ -563,6 +586,17 @@ public class FxParticle extends TextureSheetParticle {
          new net.minecraft.client.renderer.pipeline.RenderPipelines.ParticleParameters(stage == null || variant.supportsOit() ? variant : like, stage))));
    }
    //#else
+   private static Layer layer(RenderPipeline pipeline) {
+      //#if MC >= 260300
+      // 26.3 with "improved transparency" on (OIT, off by default) draws the translucent layers in three stages, each with
+      // a pipeline from the layer's set - and stops the game at a layer that has none (2.0.8, GitHub #5). All of ours
+      // are given the set of the game's own particles: glow and soft ones are drawn as plain translucent ones there.
+      return new Layer(true, TextureAtlas.LOCATION_PARTICLES, pipeline, net.minecraft.client.renderer.RenderPipelines.OIT_PARTICLE);
+      //#else
+      return new Layer(true, TextureAtlas.LOCATION_PARTICLES, pipeline);
+      //#endif
+   }
+
    private static RenderPipeline pipeline(String name, BlendFunction blend, boolean asGame) {
       return pipeline(name, blend, asGame, false);
    }
@@ -693,10 +727,7 @@ public class FxParticle extends TextureSheetParticle {
             }
             //#endif
 
-            made = new Layer[] {
-               new Layer(true, TextureAtlas.LOCATION_PARTICLES, glow), new Layer(true, TextureAtlas.LOCATION_PARTICLES, plain), new Layer(true, TextureAtlas.LOCATION_PARTICLES, soft),
-               new Layer(true, TextureAtlas.LOCATION_PARTICLES, depth)
-            };
+            made = new Layer[] {layer(glow), layer(plain), layer(soft), layer(depth)};
             ordered = backwards ? inOrder(made[2], made[3], made[0], made[1]) : inOrder(made[1], made[0], made[2], made[3]);
          } while (!ordered && ++tries < 400000);
          FxIris.assign(glow, plain, soft, depth); // under a shader pack: drawn as its translucent particles
@@ -815,10 +846,10 @@ public class FxParticle extends TextureSheetParticle {
       }
    }
 
-   /** the depth pass is drawn unless 26.4's "improved transparency" is on (a layer of ours then falls back to the game's) or a shader pack */
+   /** the depth pass is drawn unless "improved transparency" is on (from 26.3: a layer of ours is then drawn as the game's translucent one) or a shader pack */
    private static boolean depthOn() {
       // (not under a shader pack either: the pack draws the layer with a program of its own, which may write colour)
-      //#if MC >= 260400
+      //#if MC >= 260300
       return !FxIris.shaders && !net.minecraft.client.Minecraft.getInstance().options.improvedTransparency().get();
       //#else
       return !FxIris.shaders;
@@ -892,7 +923,61 @@ public class FxParticle extends TextureSheetParticle {
       //#endif
    }
 
+   /** only the solid middle of the sprite is drawn (the glow's: white all over), for squares with sharp edges */
+   private void drawAim(Camera camera, float partialTick) {
+      Vec3 at = AimMark.at(partialTick);
+      if (at == null) {
+         return;
+      }
+
+      Vec3 to = at.subtract(eye(camera));
+      if (to.lengthSqr() < 0.01) {
+         return;
+      }
+
+      to = to.normalize();
+      this.q.set(this.facing(camera));
+      this.solid = true;
+      int colour = AimMark.colour();
+      int light = this.light(partialTick);
+      for (int pass = 0; pass < 2; pass++) { // a dark edge first, so it is seen on snow and sky, then the mark itself
+         float size = AIM_PIXEL * (pass == 0 ? 1.9F : 1.0F);
+         int c = pass == 0 ? argb(1.0F, 0.05F, 0.05F, 0.06F) : argb(1.0F, (colour >> 16 & 255) / 255.0F, (colour >> 8 & 255) / 255.0F, (colour & 255) / 255.0F);
+         float near = pass == 0 ? 1.0F : 0.995F;
+         for (int[] square : AIM_SHAPE) {
+            this.v.set(square[0] * 2.0F * AIM_PIXEL, square[1] * 2.0F * AIM_PIXEL, 0.0F);
+            this.q.transform(this.v);
+            this.quad(((float) to.x + this.v.x) * near, ((float) to.y + this.v.y) * near, ((float) to.z + this.v.z) * near, this.q, size * near, c, light);
+         }
+      }
+
+      this.solid = false;
+   }
+
+   private boolean solid;
+
+   protected float getU0() {
+      return this.solid ? Mth.lerp(0.48F, super.getU0(), super.getU1()) : super.getU0();
+   }
+
+   protected float getU1() {
+      return this.solid ? Mth.lerp(0.52F, super.getU0(), super.getU1()) : super.getU1();
+   }
+
+   protected float getV0() {
+      return this.solid ? Mth.lerp(0.48F, super.getV0(), super.getV1()) : super.getV0();
+   }
+
+   protected float getV1() {
+      return this.solid ? Mth.lerp(0.52F, super.getV0(), super.getV1()) : super.getV1();
+   }
+
    private void draw(Camera camera, float partialTick) {
+      if (this.mode == AIM) {
+         this.drawAim(camera, partialTick);
+         return;
+      }
+
       if (this.delay > 0 || this.alpha <= 0.003F) {
          return;
       }

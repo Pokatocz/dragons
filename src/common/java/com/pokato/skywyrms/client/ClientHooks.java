@@ -25,6 +25,7 @@ public final class ClientHooks {
          // up to a tenth of a second, a stutter a player saw at the first fire (measured, 11 Dec)
          com.pokato.skywyrms.client.fx.FxParticle.prepare();
          com.pokato.skywyrms.client.fx.FxIris.tick();
+         com.pokato.skywyrms.client.fx.AimMark.tick(minecraft);
       }
       LocalPlayer player = minecraft.player;
       if (player == null) {

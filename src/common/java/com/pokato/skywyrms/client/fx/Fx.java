@@ -49,6 +49,17 @@ public final class Fx {
       return new FxParticle(level, at.x, at.y, at.z, sprite);
    }
 
+   /**
+    * 2.0.7: the one particle of AimMark. 2.0.8: among the plain particles, no longer the soft ones: these have no depth
+    * and lie over each other by age, so the dragon's own fire covered the mark. The plain ones come first and write
+    * their depth - and nothing in the world is nearer to the camera than the mark, so nothing is drawn over it.
+    */
+   static FxParticle aimMark(ClientLevel level, Vec3 at) {
+      FxParticle mark = p(level, FX_GLOW, at).mode(FxParticle.AIM).life(1000000).size(1.0F, 1.0F).alpha(1.0F, 0.0F, 1.0F).bright();
+      add(mark);
+      return mark;
+   }
+
    private static void add(FxParticle particle) {
       Minecraft.getInstance().particleEngine.add(particle);
    }

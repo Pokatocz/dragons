@@ -63,12 +63,21 @@ public class DragonRig3Layer extends RenderLayer<DragonEntity, DragonModel> {
    private final Rig3Pose pose;
    /** by the dragon's blood (DragonKind.ordinal()): its own kind, or as a hybrid the colours of its other parent */
    private final RenderType[] body;
+   private final RenderType[] bodyFaint;
    private final RenderType[] glow;
    /** the glow textures by blood, and which quads have anything that glows in them (found in the texture when first drawn) */
    private final String[] glowTexture;
    private final int[][] glowQuads;
    /** the texture of the gear (saddle, armor, saddlebags), one per tier of armor */
    private final RenderType[] gear;
+   private final RenderType[] gearFaint;
+   /**
+    * how strong (of 255) the dragon its rider sees through is drawn, in first person and from behind. In first person
+    * not at all: back, neck and head lie one behind the other right where the rider aims, and even at a tenth (the
+    * least the game's shader draws) their layers add up to half a dragon.
+    */
+   private static final int FAINT_FIRST = Integer.getInteger("skywyrms.faint.first", 0);
+   private static final int FAINT_THIRD = Integer.getInteger("skywyrms.faint.third", 90);
    private final int vertexCount;
    /** the vertices without the second copies of the wing skins at the end (the glow is drawn from both sides anyway) */
    private final int glowCount;
@@ -183,6 +192,7 @@ public class DragonRig3Layer extends RenderLayer<DragonEntity, DragonModel> {
       // skins, which are seen from both sides, are put in twice, once each way round.
       DragonKind[] bloods = DragonKind.values();
       this.body = new RenderType[bloods.length];
+      this.bodyFaint = new RenderType[bloods.length];
       this.glow = new RenderType[bloods.length];
       this.glowTexture = new String[bloods.length];
       this.glowQuads = new int[bloods.length][];
@@ -190,13 +200,16 @@ public class DragonRig3Layer extends RenderLayer<DragonEntity, DragonModel> {
          // a hybrid has the body of this kind in the colours of the other one (as in 1.x: hybrid/<body>_<blood>)
          String name = blood == kind ? kind.id() : "hybrid/" + kind.element() + "_" + blood.element();
          this.body[blood.ordinal()] = cutout("textures/entity/rig3/" + name + ".png");
+         this.bodyFaint[blood.ordinal()] = faint("textures/entity/rig3/" + name + ".png");
          this.glowTexture[blood.ordinal()] = "textures/entity/rig3/" + name + "_glow.png";
          this.glow[blood.ordinal()] = eyes(this.glowTexture[blood.ordinal()]);
       }
       String[] tiers = com.pokato.skywyrms.item.DragonArmorItem.NAMES;
       this.gear = new RenderType[tiers.length];
+      this.gearFaint = new RenderType[tiers.length];
       for (int i = 0; i < tiers.length; i++) {
          this.gear[i] = cutout("textures/entity/rig3/" + kind.id() + "_gear_" + tiers[i] + ".png");
+         this.gearFaint[i] = faint("textures/entity/rig3/" + kind.id() + "_gear_" + tiers[i] + ".png");
       }
       int count = 0;
       int twice = 0;
@@ -218,6 +231,22 @@ public class DragonRig3Layer extends RenderLayer<DragonEntity, DragonModel> {
          rest.world[data.seatBone].getNormalizedRotation(this.seatRest).invert();
       }
       this.vertexCount = count + twice;
+   }
+
+   /**
+    * The dragon its rider sees through from behind (config riderSeeThrough "always"): the game's own render type for a
+    * body that only its team can see - one-sided like the rest, see-through. 2.0 to 2.0.6 drew nothing at all there.
+    */
+   private static RenderType faint(String texture) {
+      //#if MC >= 260300
+      return RenderTypes.entityTranslucentCull(Skywyrms.id(texture));
+      //#elif MC >= 260100
+      return RenderTypes.entityTranslucentCullItemTarget(Skywyrms.id(texture));
+      //#elif MC >= 12111
+      return RenderTypes.itemEntityTranslucentCull(Skywyrms.id(texture));
+      //#else
+      return RenderType.itemEntityTranslucentCull(Skywyrms.id(texture));
+      //#endif
    }
 
    private static RenderType cutout(String texture) {
@@ -246,8 +275,8 @@ public class DragonRig3Layer extends RenderLayer<DragonEntity, DragonModel> {
       this.draw(poseStack, collector, light, state, LivingEntityRenderer.getOverlayCoords(state, 0.0F));
    }
 
-   private static void send(PoseStack poseStack, SubmitNodeCollector sink, RenderType type, float[] v, int count, int light, int overlay) {
-      sink.submitCustomGeometry(poseStack, type, (pose, buffer) -> emit(pose, buffer, v, count, light, overlay));
+   private static void send(PoseStack poseStack, SubmitNodeCollector sink, RenderType type, float[] v, int count, int light, int overlay, int alpha) {
+      sink.submitCustomGeometry(poseStack, type, (pose, buffer) -> emit(pose, buffer, v, count, light, overlay, alpha));
    }
 
    private void draw(PoseStack poseStack, SubmitNodeCollector sink, int light, DragonRenderState state, int overlay) {
@@ -266,15 +295,12 @@ public class DragonRig3Layer extends RenderLayer<DragonEntity, DragonModel> {
    }
    //#endif
 
-   private static void send(PoseStack poseStack, MultiBufferSource sink, RenderType type, float[] v, int count, int light, int overlay) {
-      emit(poseStack.last(), sink.getBuffer(type), v, count, light, overlay);
+   private static void send(PoseStack poseStack, MultiBufferSource sink, RenderType type, float[] v, int count, int light, int overlay, int alpha) {
+      emit(poseStack.last(), sink.getBuffer(type), v, count, light, overlay, alpha);
    }
 
    private void draw(PoseStack poseStack, MultiBufferSource sink, int light, DragonRenderState state, int overlay) {
    //#endif
-      if (state.seeThrough) {
-         return;
-      }
       if (this.runtimes.size() > 256) {
          this.runtimes.clear();
       }
@@ -353,9 +379,15 @@ public class DragonRig3Layer extends RenderLayer<DragonEntity, DragonModel> {
       this.viewNormal.set(last.normal());
       float[] v = this.vertices(rt.bodyRing.take(this.vertexCount * VERTEX));
       int n = this.vertexCount;
+      boolean faint = state.seeThrough;
+      int alpha = !faint ? 255 : Minecraft.getInstance().options.getCameraType().isFirstPerson() ? FAINT_FIRST : FAINT_THIRD;
+      if (alpha <= 0) {
+         poseStack.popPose(); // (posed all the same: the rider's seat and the dragon's mouth go by the pose drawn last)
+         return;
+      }
       boolean seen = !state.isInvisible;
       if (seen) {
-         send(poseStack, sink, this.body[state.blood.ordinal()], v, n, light, overlay);
+         send(poseStack, sink, (faint ? this.bodyFaint : this.body)[state.blood.ordinal()], v, n, light, overlay, alpha);
       }
       if (this.data.gear != null && (a.saddled || state.armorTier > 0 || state.bags)) {
          // saddle, armor and saddlebags: boxes on the dragon's own bones, in the texture of the armor's tier
@@ -363,22 +395,22 @@ public class DragonRig3Layer extends RenderLayer<DragonEntity, DragonModel> {
          if (gn > 0) {
             float[] g = this.gearVertices(a.saddled, state.armorTier > 0, state.bags, rt.gearRing.take(gn * VERTEX));
             int tier = Math.max(0, Math.min(this.gear.length - 1, state.armorTier - 1));
-            send(poseStack, sink, this.gear[tier], g, gn, light, overlay);
+            send(poseStack, sink, (faint ? this.gearFaint : this.gear)[tier], g, gn, light, overlay, alpha);
          }
       }
-      if (seen && ModConfig.get().dragonGlow) {
+      if (seen && !faint && ModConfig.get().dragonGlow) {
          // 2.0.1: only the quads that have something glowing in them (4 to 153 of more than 2000; up to 2.0.0 all of them
          // were drawn a second time, and as the glow is see-through the game sorted all of them by distance in every frame)
          int[] lit = GLOW_ALL ? null : this.glowQuads(state.blood, v);
          if (lit == null) {
-            send(poseStack, sink, this.glow[state.blood.ordinal()], v, this.glowCount, FULL_BRIGHT, OverlayTexture.NO_OVERLAY);
+            send(poseStack, sink, this.glow[state.blood.ordinal()], v, this.glowCount, FULL_BRIGHT, OverlayTexture.NO_OVERLAY, 255);
          } else if (lit.length > 0) {
             int quad = 4 * VERTEX;
             float[] g = rt.glowRing.take(lit.length * quad);
             for (int i = 0; i < lit.length; i++) {
                System.arraycopy(v, lit[i] * quad, g, i * quad, quad);
             }
-            send(poseStack, sink, this.glow[state.blood.ordinal()], g, lit.length * 4, FULL_BRIGHT, OverlayTexture.NO_OVERLAY);
+            send(poseStack, sink, this.glow[state.blood.ordinal()], g, lit.length * 4, FULL_BRIGHT, OverlayTexture.NO_OVERLAY, 255);
          }
       }
       poseStack.popPose();
@@ -623,18 +655,18 @@ public class DragonRig3Layer extends RenderLayer<DragonEntity, DragonModel> {
    }
 
    /** the vertices as they are (already where the pose stack had the dragon when it was handed over: `pose` is that one) */
-   private static void emit(PoseStack.Pose pose, VertexConsumer buffer, float[] v, int count, int light, int overlay) {
+   private static void emit(PoseStack.Pose pose, VertexConsumer buffer, float[] v, int count, int light, int overlay, int alpha) {
       //#if MC >= 12100
       for (int i = 0; i < count; i++) {
          int k = i * VERTEX;
-         buffer.addVertex(v[k], v[k + 1], v[k + 2]).setColor(-1).setUv(v[k + 3], v[k + 4]).setOverlay(overlay).setLight(light)
+         buffer.addVertex(v[k], v[k + 1], v[k + 2]).setColor(alpha << 24 | 0xFFFFFF).setUv(v[k + 3], v[k + 4]).setOverlay(overlay).setLight(light)
             .setNormal(v[k + 5], v[k + 6], v[k + 7]);
       }
       //#else
       // (before 1.21 a vertex is written piece by piece in the order of the format and closed by hand)
       for (int i = 0; i < count; i++) {
          int k = i * VERTEX;
-         buffer.vertex(v[k], v[k + 1], v[k + 2]).color(255, 255, 255, 255).uv(v[k + 3], v[k + 4]).overlayCoords(overlay).uv2(light)
+         buffer.vertex(v[k], v[k + 1], v[k + 2]).color(255, 255, 255, alpha).uv(v[k + 3], v[k + 4]).overlayCoords(overlay).uv2(light)
             .normal(v[k + 5], v[k + 6], v[k + 7]).endVertex();
       }
       //#endif

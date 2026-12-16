@@ -515,6 +515,9 @@ def main():
     for loader, mc in sel:
         t0 = time.time()
         out = os.path.join(outdir, f"skywyrms-{ver}-{loader}-{mc}.jar")
+        # a failed build must not leave the older jar of the same name behind: the game test would run that one
+        if os.path.exists(out):
+            os.remove(out)
         try:
             good, log = (build_fabric if loader == "fabric" else lambda m, d, o: build_forgelike(loader, m, d, o))(mc, a.define, out)
         except Exception as e:  # noqa: BLE001

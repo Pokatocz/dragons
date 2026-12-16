@@ -55,6 +55,8 @@ public final class ModConfig {
    public final Map<String, Boolean> abilities = new LinkedHashMap<>();
    // 1.2.4: client side - the dragon you ride drawn see-through: "off", "first_person" or "always"
    public String riderSeeThrough = "off";
+   /** 2.0.7: client side - a mark where the dragon you ride will hit, seen from behind (there the game has no crosshair) */
+   public boolean aimMark = true;
    public float wingSoundVolume = 1.0F;
    public float wingSoundPitch = 1.0F;
    // 1.2.8: true = while the dragon is in the air the sneak key flies down and only dismounts on the ground or in water.
@@ -94,8 +96,14 @@ public final class ModConfig {
 
    /** 0 = off, 1 = first person only, 2 = always */
    public int seeThroughMode() {
-      String m = this.riderSeeThrough == null ? "off" : this.riderSeeThrough.toLowerCase(Locale.ROOT);
-      return m.equals("always") ? 2 : m.equals("first_person") || m.equals("firstperson") ? 1 : 0;
+      // 2.0.7: also what players write in its place ("first person", "first-person", true, "on", "yes"): anything but the
+      // two words used to mean "off" without a word about it
+      String m = this.riderSeeThrough == null ? "off" : this.riderSeeThrough.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]", "");
+      return switch (m) {
+         case "always", "all", "both", "2" -> 2;
+         case "firstperson", "first", "1stperson", "1st", "true", "on", "yes", "1" -> 1;
+         default -> 0;
+      };
    }
 
    /** Does an item (id + its tags) match a configured list? Entries: "minecraft:diamond", "diamond", "#minecraft:meat". */
@@ -133,8 +141,41 @@ public final class ModConfig {
    public static synchronized ModConfig get() {
       if (instance == null) {
          instance = load();
+         lookedAt = System.nanoTime();
+      } else if (System.nanoTime() - lookedAt > 2_000_000_000L) {
+         lookedAt = System.nanoTime();
+         reread();
       }
       return instance;
+   }
+
+   private static long lookedAt;
+   /** when the file was last written, as far as this game knows (its own writing counted) */
+   private static long fileTime;
+
+   /**
+    * 2.0.7: the file is looked at every two seconds, and read again when somebody has changed it: a setting changed while
+    * the game runs used to do nothing until the game was started again. A file that cannot be read (saved half way, a
+    * comma missing) changes nothing; it is never written here - the player may still have it open.
+    */
+   private static void reread() {
+      try {
+         Path file = Platform.get().configDir().resolve("skywyrms.json");
+         if (!Files.isRegularFile(file)) {
+            return;
+         }
+         long time = Files.getLastModifiedTime(file).toMillis();
+         if (time == fileTime) {
+            return;
+         }
+         fileTime = time;
+         try (Reader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
+            instance = fromJson(JsonParser.parseReader(reader).getAsJsonObject());
+         }
+         Skywyrms.LOGGER.info("{} was changed: read again", file.getFileName());
+      } catch (Exception e) {
+         Skywyrms.LOGGER.warn("skywyrms.json was changed but cannot be read (the settings stay as they were): {}", e.toString());
+      }
    }
 
    private static ModConfig load() {
@@ -155,6 +196,7 @@ public final class ModConfig {
          try (Writer writer = Files.newBufferedWriter(file, StandardCharsets.UTF_8)) {
             new GsonBuilder().setPrettyPrinting().create().toJson(config.toJson(), writer);
          }
+         fileTime = Files.getLastModifiedTime(file).toMillis();
       } catch (Exception e) {
          Skywyrms.LOGGER.warn("Could not read or write {}: {}", file, e.toString());
       }
@@ -203,6 +245,7 @@ public final class ModConfig {
          } catch (RuntimeException ignored) {
          }
       }
+      c.aimMark = bool(json, "aimMark", true);
       c.wingSoundVolume = number(json, "wingSoundVolume", 1.0F, 0.0F, 4.0F);
       c.wingSoundPitch = number(json, "wingSoundPitch", 1.0F, 0.25F, 2.0F);
       c.sneakFliesDown = bool(json, "sneakFliesDown", false);
@@ -245,6 +288,7 @@ public final class ModConfig {
       }
       out.add("abilities", a);
       out.addProperty("riderSeeThrough", this.riderSeeThrough);
+      out.addProperty("aimMark", this.aimMark);
       out.addProperty("wingSoundVolume", this.wingSoundVolume);
       out.addProperty("wingSoundPitch", this.wingSoundPitch);
       out.addProperty("sneakFliesDown", this.sneakFliesDown);
@@ -265,7 +309,9 @@ public final class ModConfig {
       help(h, "breedItems", "Items for breeding. Default: golden apples.");
       help(h, "multipliers", "healthMultiplier, attackDamageMultiplier, armorMultiplier, walkSpeedMultiplier, flySpeedMultiplier, abilityDamageMultiplier: 1.0 = normal, 2.0 = double.");
       help(h, "abilities", "false switches an ability off for every dragon (riders and wild dragons, and a hybrid's blood effect).");
-      help(h, "riderSeeThrough", "\"off\", \"first_person\" or \"always\": the dragon you ride is drawn see-through (only for you) so it does not block the view.");
+      help(h, "riderSeeThrough", "\"off\", \"first_person\" (in first person the dragon you ride is not drawn, so it does not block the view) or \"always\" (the same, and seen from behind it is see-through). Only for you: set it on your own game, not on the server.");
+      help(h, "aimMark", "true (default): while you ride and look from behind (F5), a small cross shows where the dragon will hit (the Void Wyrm: where it goes) - red on a creature, grey while it has too little energy. Only for you.");
+      help(h, "changes", "A change to this file is picked up within a few seconds, also while the game runs (health and other stats of dragons that are already there: when they are loaded again).");
       help(h, "wingSound", "wingSoundVolume and wingSoundPitch: 1.0 = normal; a lower pitch sounds heavier.");
       help(h, "allowRiding", "true (default): players can ride saddled dragons. false: nobody can climb on a dragon; tamed dragons still follow and fight for their owner.");
       help(h, "allowSaddles", "true (default): a saddle can be put on a tamed dragon. false: saddles can't be put on (shears still take off a saddle that is already on).");

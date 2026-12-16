@@ -95,6 +95,17 @@ public final class DragonAbilities {
       };
    }
 
+   /** 2.0.7: how far along the rider's look the ability reaches (blocks) - for the mark that shows where it will hit */
+   public static double aimReach(DragonKind.Ability ability) {
+      return switch (ability) {
+         case LIGHTNING -> 85.0;
+         case VENOM_SPIT -> 53.0;
+         case BOULDER -> 48.0;
+         case VOID_BLINK -> 37.0;
+         default -> BREATH_RANGE + 6.0; // (a breath goes from the mouth to this point of the look, see aimPoint)
+      };
+   }
+
    private static Vec3 jitter(Vec3 direction, RandomSource random, double spread) {
       return new Vec3(direction.x + random.nextGaussian() * spread, direction.y + random.nextGaussian() * spread, direction.z + random.nextGaussian() * spread);
    }
@@ -417,7 +428,9 @@ public final class DragonAbilities {
    public static void breathTick(DragonEntity dragon, ServerLevel level, int tick) {
       DragonKind.Ability ability = dragon.getKind().ability();
       Vec3 mouth = dragon.mouthPosition();
-      Vec3 dir = direction(mouth, dragon.aimPoint(20.0), dragon);
+      Vec3 aim = dragon.aimPoint(20.0);
+      lastBreathAim = aim;
+      Vec3 dir = direction(mouth, aim, dragon);
       RandomSource random = dragon.getRandom();
       if (tick == 0) {
          sound(level, mouth, ModSounds.voice(dragon.getKind(), ModSounds.Voice.ROAR), 1.6F, 1.05F + random.nextFloat() * 0.1F);
@@ -712,8 +725,10 @@ public final class DragonAbilities {
       return true;
    }
 
-   /** where the last boulder or glob of venom came down (the game test reads it) */
+   /** where the last boulder or glob of venom came down, or the last blink went (the game test reads it) */
    public static volatile Vec3 lastImpact;
+   /** what the last tick of a breath was aimed at (the game test reads it) */
+   public static volatile Vec3 lastBreathAim;
 
    private static void boulderImpact(DragonEntity dragon, ServerLevel level, Vec3 impact) {
       lastImpact = impact;
@@ -834,6 +849,44 @@ public final class DragonAbilities {
       }
    }
 
+   /**
+    * 2.0.7: the rider looks at a block within reach: the dragon goes right there (where AimMark shows it) - onto the
+    * ground, before a wall, under a ceiling; if it does not fit, a little higher or nearer along the look. Until now the
+    * way went from the dragon's middle, along the rider's look: it ran into the ground long before the place looked at,
+    * and looking at the ground the dragon did not blink at all. Null: the look ends in the air, or there is no room.
+    */
+   private static Vec3 blinkToLook(DragonEntity dragon, ServerLevel level, LivingEntity rider) {
+      Vec3 from = dragon.position();
+      Vec3 eye = rider.getEyePosition();
+      Vec3 look = rider.getLookAngle();
+      BlockHitResult seen = level.clip(new ClipContext(eye, eye.add(look.scale(aimReach(DragonKind.Ability.VOID_BLINK))), Block.COLLIDER, Fluid.NONE, rider));
+      if (seen.getType() == Type.MISS) {
+         return null;
+      }
+
+      Direction side = seen.getDirection();
+      double out = dragon.getBbWidth() * 0.5 + 0.05;
+      double down = switch (side) {
+         case UP -> -0.01;
+         case DOWN -> dragon.getBbHeight() + 0.05;
+         default -> dragon.getBbHeight() * 0.5;
+      };
+      Vec3 place = seen.getLocation().add(side.getStepX() * out, -down, side.getStepZ() * out);
+      double far = seen.getLocation().distanceTo(eye);
+
+      for (double back = 0.0; back < far; back += 0.5) {
+         for (double up = 0.0; up <= 2.0; up += 0.5) {
+            Vec3 at = place.subtract(look.scale(back)).add(0.0, up, 0.0);
+            Vec3 offset = at.subtract(from);
+            if (offset.length() >= 4.0 && level.noCollision(dragon, dragon.getBoundingBox().move(offset.x, offset.y, offset.z))) {
+               return at;
+            }
+         }
+      }
+
+      return null;
+   }
+
    private static boolean blink(DragonEntity dragon, ServerLevel level) {
       LivingEntity user = dragon.abilityUser();
       Vec3 from = dragon.position();
@@ -857,13 +910,12 @@ public final class DragonAbilities {
          reach = Math.max(0.0, wall.getLocation().distanceTo(centre) - 2.0);
       }
 
-      Vec3 to = null;
+      Vec3 to = user != dragon ? blinkToLook(dragon, level, user) : null;
 
-      for (double distance = reach; distance >= 4.0; distance--) {
+      for (double distance = reach; to == null && distance >= 4.0; distance--) {
          Vec3 offset = dir.scale(distance);
          if (level.noCollision(dragon, dragon.getBoundingBox().move(offset.x, offset.y, offset.z))) {
             to = from.add(offset);
-            break;
          }
       }
 
@@ -875,6 +927,7 @@ public final class DragonAbilities {
          fx(level, ModParticles.Style.EV_VOID_CAST, centre, to.add(0.0, dragon.getBbHeight() * 0.5, 0.0).subtract(centre));
          sound(level, from, ModSounds.get("ability.void_blink"), 2.0F, 0.95F + level.getRandom().nextFloat() * 0.1F);
          dragon.teleportWithRider(to);
+         lastImpact = to;
          blinkArrival(dragon, level);
          return true;
       }
