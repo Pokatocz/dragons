@@ -45,6 +45,11 @@ public final class DiveWindSound extends AbstractTickableSoundInstance {
       }
    }
 
+   /** out of the world: the sound held its player and its dragon, and they the whole world */
+   static void forget() {
+      current = null;
+   }
+
    static void update(Minecraft minecraft, LocalPlayer player, DragonEntity dragon) {
       if (dragon != null && !(dragon.anim.stoop < 0.15F)) {
          if (current == null || current.isStopped()) {

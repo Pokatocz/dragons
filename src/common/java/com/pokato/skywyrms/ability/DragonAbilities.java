@@ -32,6 +32,7 @@ import net.minecraft.world.entity.EntityType;
 //#else
 import net.minecraft.world.entity.EntityTypes;
 //#endif
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LightningBolt;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -597,8 +598,9 @@ public final class DragonAbilities {
       }
    }
 
+   /** (2.0.9: not with breathAffectsBlocks or the rule mobGriefing off - a block is taken away all the same) */
    private static void extinguish(ServerLevel level, BlockPos pos) {
-      if (level.getBlockState(pos).getBlock() instanceof BaseFireBlock) {
+      if (mobGriefing(level) && level.getBlockState(pos).getBlock() instanceof BaseFireBlock) {
          level.removeBlock(pos, false);
          level.playSound(null, pos, SoundEvents.FIRE_EXTINGUISH, SoundSource.BLOCKS, 0.6F, 1.6F);
       }
@@ -853,38 +855,76 @@ public final class DragonAbilities {
     * 2.0.7: the rider looks at a block within reach: the dragon goes right there (where AimMark shows it) - onto the
     * ground, before a wall, under a ceiling; if it does not fit, a little higher or nearer along the look. Until now the
     * way went from the dragon's middle, along the rider's look: it ran into the ground long before the place looked at,
-    * and looking at the ground the dragon did not blink at all. Null: the look ends in the air, or there is no room.
+    * and looking at the ground the dragon did not blink at all. Null: there is no room.
+    * 2.0.9: the same when the look ends in the air: the rider goes to its end, and where the dragon under the rider would
+    * be in the ground it is raised out of it. Looking ahead and a little down (up to 7 degrees, how one mostly rides) the
+    * old way still ran into the ground, and nothing happened.
     */
-   private static Vec3 blinkToLook(DragonEntity dragon, ServerLevel level, LivingEntity rider) {
+   private static Vec3 blinkToLook(DragonEntity dragon, ServerLevel level, LivingEntity rider, boolean riders) {
       Vec3 from = dragon.position();
       Vec3 eye = rider.getEyePosition();
       Vec3 look = rider.getLookAngle();
-      BlockHitResult seen = level.clip(new ClipContext(eye, eye.add(look.scale(aimReach(DragonKind.Ability.VOID_BLINK))), Block.COLLIDER, Fluid.NONE, rider));
+      double far = aimReach(DragonKind.Ability.VOID_BLINK);
+      BlockHitResult seen = level.clip(new ClipContext(eye, eye.add(look.scale(far)), Block.COLLIDER, Fluid.NONE, rider));
       if (seen.getType() == Type.MISS) {
-         return null;
+         return blinkPlace(dragon, level, from.add(look.scale(far)), look, far, eye.y - from.y + 0.5, riders);
       }
 
       Direction side = seen.getDirection();
       double out = dragon.getBbWidth() * 0.5 + 0.05;
+      double top = dragon.getBbHeight(); // (under a ceiling: the highest of the dragon and who sits on it)
+      if (riders) {
+         for (Entity passenger : dragon.getPassengers()) {
+            top = Math.max(top, passenger.getBoundingBox().maxY - from.y + HEADROOM);
+         }
+      }
+
       double down = switch (side) {
          case UP -> -0.01;
-         case DOWN -> dragon.getBbHeight() + 0.05;
+         case DOWN -> top + 0.05;
          default -> dragon.getBbHeight() * 0.5;
       };
       Vec3 place = seen.getLocation().add(side.getStepX() * out, -down, side.getStepZ() * out);
-      double far = seen.getLocation().distanceTo(eye);
+      return blinkPlace(dragon, level, place, look, seen.getLocation().distanceTo(eye), 2.0, riders);
+   }
 
+   /** there, or a little higher (up to `climb`), or nearer along the look */
+   private static Vec3 blinkPlace(DragonEntity dragon, ServerLevel level, Vec3 place, Vec3 look, double far, double climb, boolean riders) {
       for (double back = 0.0; back < far; back += 0.5) {
-         for (double up = 0.0; up <= 2.0; up += 0.5) {
+         for (double up = 0.0; up <= climb; up += 0.5) {
             Vec3 at = place.subtract(look.scale(back)).add(0.0, up, 0.0);
-            Vec3 offset = at.subtract(from);
-            if (offset.length() >= 4.0 && level.noCollision(dragon, dragon.getBoundingBox().move(offset.x, offset.y, offset.z))) {
+            Vec3 offset = at.subtract(dragon.position());
+            if (offset.length() >= 4.0 && fits(dragon, level, offset, riders)) {
                return at;
             }
          }
       }
 
       return null;
+   }
+
+   private static final double HEADROOM = 0.15;
+
+   /**
+    * Does the dragon fit there? 2.0.9, `riders`: and those who sit on it? A rider's head is more than a block above the
+    * dragon's own hitbox: a blink under a ceiling put it into the ceiling.
+    */
+   private static boolean fits(DragonEntity dragon, ServerLevel level, Vec3 offset, boolean riders) {
+      if (!level.noCollision(dragon, dragon.getBoundingBox().move(offset.x, offset.y, offset.z))) {
+         return false;
+      }
+
+      return !riders || ridersFit(dragon, level, offset);
+   }
+
+   private static boolean ridersFit(DragonEntity dragon, ServerLevel level, Vec3 offset) {
+      for (Entity passenger : dragon.getPassengers()) {
+         if (!level.noCollision(passenger, passenger.getBoundingBox().move(offset.x, offset.y, offset.z).expandTowards(0.0, HEADROOM, 0.0))) {
+            return false;
+         }
+      }
+
+      return true;
    }
 
    private static boolean blink(DragonEntity dragon, ServerLevel level) {
@@ -910,12 +950,16 @@ public final class DragonAbilities {
          reach = Math.max(0.0, wall.getLocation().distanceTo(centre) - 2.0);
       }
 
-      Vec3 to = user != dragon ? blinkToLook(dragon, level, user) : null;
+      // (in a tunnel so low that the rider's head is in the ceiling already, the blink still goes along it)
+      boolean riders = ridersFit(dragon, level, Vec3.ZERO);
+      Vec3 to = user != dragon ? blinkToLook(dragon, level, user, riders) : null;
 
       for (double distance = reach; to == null && distance >= 4.0; distance--) {
          Vec3 offset = dir.scale(distance);
-         if (level.noCollision(dragon, dragon.getBoundingBox().move(offset.x, offset.y, offset.z))) {
+         if (fits(dragon, level, offset, riders)) {
             to = from.add(offset);
+         } else if (offset.y < 0.0 && fits(dragon, level, new Vec3(offset.x, 0.0, offset.z), riders)) {
+            to = from.add(offset.x, 0.0, offset.z); // (2.0.9: along the ground, not into it)
          }
       }
 

@@ -192,7 +192,10 @@ public class DragonEggItem extends Item {
             if (!level.noCollision(egg, egg.getBoundingBox())) {
                return InteractionResult.FAIL;
             } else {
-               level.addFreshEntity(egg);
+               if (!level.addFreshEntity(egg)) { // (another mod said no: the egg stays in the hand, 2.0.9)
+                  return InteractionResult.FAIL;
+               }
+
                level.playSound(null, at.x, at.y, at.z, SoundEvents.TURTLE_LAY_EGG, SoundSource.NEUTRAL, 1.0F, 0.8F);
                if (player == null || !player.isCreative()) {
                   var11.shrink(1);

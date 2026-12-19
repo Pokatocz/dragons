@@ -50,10 +50,20 @@ import net.minecraft.world.phys.Vec3;
  *   particles with another pipeline (blending, no depth written). The game keeps the making of a layer to itself, so
  *   it is found by what it takes, not by its name (the names differ between Fabric and the others).
  * If any of that fails the particles are drawn like the game's own translucent ones.
+ *
+ * 2.0.9, with Iris (with a shader pack on or without): Iris has the game draw its particles in two goes, and CUSTOM is in
+ * the first, before the creatures, the glass and the water: those were then drawn over thin fire and glow in front of
+ * them. There the carrier is one of the translucent particles, which are in the second go, and it draws the plain ones
+ * as well, so that the order stays plain, glow, soft (drawsAll) - always from a buffer of its own: the game is just
+ * filling its own with its translucent particles, and asking it for another layer would end that one.
+ * The same on NeoForge 1.21.4 - 1.21.8, always: it draws the particles in two goes too, and CUSTOM in both of them. The
+ * depth of the soft ones from the first go hid the bright core of the fire in the second.
  */
 final class FxGlow extends Particle {
    private static final List<FxParticle> SOFT = new ArrayList<>();
    private static final List<FxParticle> GLOW = new ArrayList<>();
+   /** only when drawsAll() */
+   private static final List<FxParticle> PLAIN = new ArrayList<>();
    /** ticks of the carrier: a particle the game has stopped ticking (its list was cleared) is not drawn any more */
    static int clock;
    private static FxGlow carrier;
@@ -68,8 +78,20 @@ final class FxGlow extends Particle {
       this.around(at);
    }
 
-   /** a glowing or soft particle the game is about to take */
-   static void add(FxParticle particle, boolean glow, ClientLevel level) {
+   /** for the game test: as if Iris were there (there is none for every version and loader to test with) */
+   private static final boolean AS_WITH_IRIS = Boolean.getBoolean("skywyrms.autotest.drawsall");
+
+   /** the plain particles are drawn here too, in the go of the game's translucent ones (Iris, see above) */
+   static boolean drawsAll() {
+      //#if NEOFORGE && MC >= 12104
+      return true;
+      //#else
+      return AS_WITH_IRIS || FxIris.found();
+      //#endif
+   }
+
+   /** a particle the game is about to take and only ticks */
+   static void add(FxParticle particle, boolean glow, boolean soft, ClientLevel level) {
       long now = level.getGameTime();
       if (carrier == null || !carrier.isAlive() || carrier.level != level || now - carrier.tickedAt > 20L) {
          // (also a carrier the game dropped without a word: the level was left, its list cleared)
@@ -83,7 +105,15 @@ final class FxGlow extends Particle {
       }
 
       particle.glowSeen = clock;
-      (glow ? GLOW : SOFT).add(particle);
+      (glow ? GLOW : soft ? SOFT : PLAIN).add(particle);
+   }
+
+   /** out of the world: nothing of it is kept */
+   static void forget() {
+      SOFT.clear();
+      GLOW.clear();
+      PLAIN.clear();
+      carrier = null;
    }
 
    /**
@@ -107,7 +137,7 @@ final class FxGlow extends Particle {
       clock++;
       this.tickedAt = this.level.getGameTime();
       this.around(FxParticle.eye());
-      if (SOFT.isEmpty() && GLOW.isEmpty()) {
+      if (SOFT.isEmpty() && GLOW.isEmpty() && PLAIN.isEmpty()) {
          if (++this.idle > 200) {
             this.remove();
          }
@@ -117,14 +147,15 @@ final class FxGlow extends Particle {
    }
 
    public ParticleRenderType getRenderType() {
-      return ParticleRenderType.CUSTOM;
+      return drawsAll() ? ParticleRenderType.PARTICLE_SHEET_TRANSLUCENT : ParticleRenderType.CUSTOM;
    }
 
    /** drops what is gone; true: nothing is left to draw */
    private boolean prune() {
       SOFT.removeIf(this::gone);
       GLOW.removeIf(this::gone);
-      return SOFT.isEmpty() && GLOW.isEmpty();
+      PLAIN.removeIf(this::gone);
+      return SOFT.isEmpty() && GLOW.isEmpty() && PLAIN.isEmpty();
    }
 
    private boolean gone(FxParticle particle) {
@@ -136,10 +167,13 @@ final class FxGlow extends Particle {
 
    //#if MC >= 12104
    public void render(VertexConsumer unused, Camera camera, float partialTick) {
+      if (drawsAll() && this == carrier && !this.prune()) {
+         drawByHand(camera, partialTick);
+      }
    }
 
    public void renderCustom(PoseStack pose, MultiBufferSource buffers, Camera camera, float partialTick) {
-      if (this != carrier || this.prune()) {
+      if (drawsAll() || this != carrier || this.prune()) {
          return;
       }
 
@@ -148,6 +182,10 @@ final class FxGlow extends Particle {
          source.endBatch();
       }
 
+      drawByHand(camera, partialTick);
+   }
+
+   private static void drawByHand(Camera camera, float partialTick) {
       Minecraft minecraft = Minecraft.getInstance();
       com.mojang.blaze3d.pipeline.RenderTarget target = minecraft.levelRenderer.getParticlesTarget();
       if (target != null) {
@@ -176,12 +214,28 @@ final class FxGlow extends Particle {
    //#endif
 
    private static void drawBoth(Camera camera, float partialTick) {
-      //#if MC >= 12102
-      RenderSystem.setShader(net.minecraft.client.renderer.CoreShaders.PARTICLE);
+      boolean all = drawsAll();
+      //#if MC < 12104
+      if (!all) { // (else between the game's own translucent particles: their shader and texture are set and are kept)
       //#else
-      RenderSystem.setShader(net.minecraft.client.renderer.GameRenderer::getParticleShader);
+      {
       //#endif
-      RenderSystem.setShaderTexture(0, TextureAtlas.LOCATION_PARTICLES);
+         //#if MC >= 12102
+         RenderSystem.setShader(net.minecraft.client.renderer.CoreShaders.PARTICLE);
+         //#else
+         RenderSystem.setShader(net.minecraft.client.renderer.GameRenderer::getParticleShader);
+         //#endif
+         RenderSystem.setShaderTexture(0, TextureAtlas.LOCATION_PARTICLES);
+      }
+
+      if (all && !PLAIN.isEmpty()) {
+         RenderSystem.enableCull();
+         RenderSystem.enableBlend();
+         RenderSystem.defaultBlendFunc();
+         RenderSystem.depthMask(true);
+         draw(PLAIN, camera, partialTick);
+      }
+
       RenderSystem.depthMask(false);
       RenderSystem.disableCull();
       RenderSystem.enableBlend();
@@ -212,7 +266,10 @@ final class FxGlow extends Particle {
       // as the game has it between two kinds of particles
       RenderSystem.enableCull();
       RenderSystem.defaultBlendFunc();
-      RenderSystem.disableBlend();
+      if (!all) { // (the game's translucent ones are drawn after this, with the settings as they are then)
+         RenderSystem.disableBlend();
+      }
+
       RenderSystem.depthMask(true);
    }
 
@@ -220,7 +277,7 @@ final class FxGlow extends Particle {
       //#if MC >= 12100
       BufferBuilder buffer = OWN.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.PARTICLE);
       for (FxParticle particle : particles) {
-         particle.render(buffer, camera, partialTick);
+         particle.drawInto(buffer, camera, partialTick);
       }
 
       com.mojang.blaze3d.vertex.MeshData mesh = buffer.build();
@@ -231,7 +288,7 @@ final class FxGlow extends Particle {
       BufferBuilder buffer = OWN.getBuilder();
       buffer.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.PARTICLE);
       for (FxParticle particle : particles) {
-         particle.render(buffer, camera, partialTick);
+         particle.drawInto(buffer, camera, partialTick);
       }
 
       OWN.end();
@@ -241,15 +298,34 @@ final class FxGlow extends Particle {
    private static RenderType softType;
    private static RenderType glowType;
    private static RenderType depthType;
+   /** only when drawsAll() */
+   private static MultiBufferSource.BufferSource own;
 
    public void render(VertexConsumer unused, Camera camera, float partialTick) {
+      if (drawsAll() && this == carrier && !this.prune()) {
+         if (own == null) {
+            own = MultiBufferSource.immediate(new com.mojang.blaze3d.vertex.ByteBufferBuilder(1 << 18));
+         }
+
+         if (!PLAIN.isEmpty()) {
+            VertexConsumer buffer = own.getBuffer(RenderType.translucentParticle(TextureAtlas.LOCATION_PARTICLES));
+            for (FxParticle particle : PLAIN) {
+               particle.drawInto(buffer, camera, partialTick);
+            }
+         }
+
+         drawLayers(own, camera, partialTick);
+         own.endBatch();
+      }
    }
 
    public void renderCustom(PoseStack pose, MultiBufferSource buffers, Camera camera, float partialTick) {
-      if (this != carrier || this.prune()) {
-         return;
+      if (!drawsAll() && this == carrier && !this.prune()) {
+         drawLayers(buffers, camera, partialTick);
       }
+   }
 
+   private static void drawLayers(MultiBufferSource buffers, Camera camera, float partialTick) {
       // (the glow first, the soft ones over it: the way 1.21.11 was seen to draw its layers)
       if (!GLOW.isEmpty()) {
          if (glowType == null) {
@@ -258,7 +334,7 @@ final class FxGlow extends Particle {
 
          VertexConsumer buffer = buffers.getBuffer(glowType);
          for (FxParticle particle : GLOW) {
-            particle.render(buffer, camera, partialTick);
+            particle.drawInto(buffer, camera, partialTick);
          }
       }
 
@@ -269,7 +345,7 @@ final class FxGlow extends Particle {
 
          VertexConsumer buffer = buffers.getBuffer(softType);
          for (FxParticle particle : SOFT) {
-            particle.render(buffer, camera, partialTick);
+            particle.drawInto(buffer, camera, partialTick);
          }
 
          // and once more into the depth alone, where they cover (FxParticle.depthPass): clouds and rain come after
@@ -282,7 +358,7 @@ final class FxGlow extends Particle {
             FxParticle.depthPass = true;
             try {
                for (FxParticle particle : SOFT) {
-                  particle.render(depth, camera, partialTick);
+                  particle.drawInto(depth, camera, partialTick);
                }
             } finally {
                FxParticle.depthPass = false;

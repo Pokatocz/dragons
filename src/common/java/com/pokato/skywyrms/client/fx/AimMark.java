@@ -34,6 +34,12 @@ public final class AimMark {
    private AimMark() {
    }
 
+   /** out of the world: nothing of it is kept */
+   public static void forget() {
+      mark = null;
+      target = null;
+   }
+
    private static DragonEntity dragon(Minecraft mc) {
       LocalPlayer player = mc.player;
       return player != null && player.getVehicle() instanceof DragonEntity d && d.getControllingPassenger() == player ? d : null;

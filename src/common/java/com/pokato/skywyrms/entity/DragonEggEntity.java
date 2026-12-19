@@ -62,6 +62,7 @@ public class DragonEggEntity extends Mob {
    private UUID coOwner;
    private int progress;
    public int wobbleTicks;
+   private int hatchAgain;
    public float wobbleStrength;
 
    public DragonEggEntity(EntityType<? extends DragonEggEntity> type, Level level) {
@@ -251,7 +252,9 @@ public class DragonEggEntity extends Mob {
       this.updatePercent();
       int percent = (Integer)this.entityData.get(DATA_PERCENT);
       if (percent >= 100) {
-         this.hatch(level);
+         if (this.tickCount >= this.hatchAgain) {
+            this.hatch(level);
+         }
       } else {
          int chance = percent >= 90 ? 40 : (percent >= 75 ? 120 : (percent >= 60 ? 300 : 0));
          if (chance > 0 && this.random.nextInt(chance) == 0) {
@@ -342,7 +345,12 @@ public class DragonEggEntity extends Mob {
          }
 
          baby.setPersistenceRequired();
-         level.addFreshEntity(baby);
+         if (!level.addFreshEntity(baby)) {
+            // 2.0.9: another mod (a claim, a limit of animals) does not let the hatchling in: the egg stays and tries again
+            this.hatchAgain = this.tickCount + 200;
+            return;
+         }
+
          double h = this.getBbHeight() * 0.5;
          level.sendParticles(ParticleTypes.POOF, this.getX(), this.getY() + h, this.getZ(), 12, 0.3, 0.3, 0.3, 0.04);
          level.sendParticles(DragonEntity.elementParticle(g.body()), this.getX(), this.getY() + h, this.getZ(), 20, 0.35, 0.35, 0.35, 0.05);

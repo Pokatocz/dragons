@@ -538,11 +538,11 @@ public class FxParticle extends TextureSheetParticle {
    }
 
    public ParticleRenderType getRenderType() {
-      if (this.glow || this.soft) {
+      if (this.glow || this.soft || FxGlow.drawsAll()) {
          // the game only ticks it; FxGlow draws it
          if (!this.glowListed) {
             this.glowListed = true;
-            FxGlow.add(this, this.glow, this.level);
+            FxGlow.add(this, this.glow, this.soft, this.level);
          }
 
          return ParticleRenderType.NO_RENDER;
@@ -814,6 +814,13 @@ public class FxParticle extends TextureSheetParticle {
 
    //#endif
 
+   /** out of the world: nothing of it is kept (ClientHooks) */
+   public static void forget() {
+      //#if MC < 12109
+      FxGlow.forget();
+      //#endif
+   }
+
    /** the layers made now (as a world is entered - ClientHooks), not at the first particle: see layers() */
    public static void prepare() {
       //#if MC >= 12109
@@ -891,6 +898,15 @@ public class FxParticle extends TextureSheetParticle {
    }
 
    public void render(VertexConsumer buffer, Camera camera, float partialTick) {
+      // (2.0.9, GitHub #6: those FxGlow draws are NO_RENDER - but Iris on Fabric 1.20 - 1.20.6 has the game draw those
+      // too, into a buffer nobody has begun: the game stopped at the first of them)
+      if (!this.glowListed) {
+         this.drawInto(buffer, camera, partialTick);
+      }
+   }
+
+   /** FxGlow's: into its own buffer */
+   void drawInto(VertexConsumer buffer, Camera camera, float partialTick) {
       this.sink = buffer;
       this.draw(camera, partialTick);
       this.sink = null;

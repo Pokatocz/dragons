@@ -546,7 +546,10 @@ public class DragonEntity extends TamableAnimal {
             }
             egg.setCoOwner(co);
             egg.placeNear(level, between.add(side.scale(this.random.nextBoolean() ? out : -out)));
-            level.addFreshEntity(egg);
+            if (!level.addFreshEntity(egg)) {
+               return; // (another mod said no: the two stay in love and try again, 2.0.9)
+            }
+
             if (cause != null) {
                message(cause, Component.translatable("message.skywyrms.egg_laid", new Object[]{egg.getDisplayName()}));
             }
@@ -649,11 +652,11 @@ public class DragonEntity extends TamableAnimal {
             if (Math.abs(dx) >= 2 || Math.abs(dz) >= 2) {
                BlockPos pos = center.offset(dx, this.random.nextIntBetweenInclusive(-1, 1), dz);
                if (this.level().getBlockState(pos.below()).isFaceSturdy(this.level(), pos.below(), Direction.UP)) {
-                  BlockPos delta = pos.subtract(this.blockPosition());
                   // 2.0.5: never into water. Before 1.21 the game left that to the mob; a dragon whose owner swam at the
                   // bottom of the sea was put on the bottom beside the owner, with all the sea above its head (from 1.21
                   // the game itself only takes a spot a mob can stand on, out of water).
-                  AABB there = this.getBoundingBox().move(delta);
+                  // (2.0.9: looked at where it will stand, in the middle of the block - not with the fraction it has now)
+                  AABB there = this.getBoundingBox().move(pos.getX() + 0.5 - this.getX(), pos.getY() - this.getY(), pos.getZ() + 0.5 - this.getZ());
                   if (this.level().noCollision(this, there) && !this.level().containsAnyLiquid(there)) {
                      this.moveTo(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5, this.getYRot(), this.getXRot());
                      this.navigation.stop();
@@ -762,23 +765,36 @@ public class DragonEntity extends TamableAnimal {
       }
    }
 
+   private static final int WORN_SADDLE = 0;
+   private static final int WORN_ARMOR = 1;
+   private static final int WORN_BAGS = 2;
+   /** 2.0.9: the very things that were put on, one of each - so a name from the anvil comes back with them */
+   private final net.minecraft.core.NonNullList<ItemStack> worn = net.minecraft.core.NonNullList.withSize(3, ItemStack.EMPTY);
+
+   /** the thing as it was put on, or a new one (a dragon saddled before 2.0.9 or by a command) */
+   private ItemStack takeOff(int slot, net.minecraft.world.item.Item item) {
+      ItemStack kept = this.worn.get(slot);
+      this.worn.set(slot, ItemStack.EMPTY);
+      return kept.is(item) ? kept : new ItemStack(item);
+   }
+
    private void dropGear(ServerLevel level, boolean armor, boolean bags) {
       int tier = this.armorTier();
       boolean hadBags = this.hasBags();
       if (armor && tier > 0) {
          //#if MC >= 12102
-         this.spawnAtLocation(level, new ItemStack(com.pokato.skywyrms.registry.ModItems.armor(tier)));
+         this.spawnAtLocation(level, this.takeOff(WORN_ARMOR, com.pokato.skywyrms.registry.ModItems.armor(tier)));
          //#else
-         this.spawnAtLocation(new ItemStack(com.pokato.skywyrms.registry.ModItems.armor(tier)));
+         this.spawnAtLocation(this.takeOff(WORN_ARMOR, com.pokato.skywyrms.registry.ModItems.armor(tier)));
          //#endif
          tier = 0;
       }
 
       if (bags && hadBags) {
          //#if MC >= 12102
-         this.spawnAtLocation(level, new ItemStack(com.pokato.skywyrms.registry.ModItems.saddlebags()));
+         this.spawnAtLocation(level, this.takeOff(WORN_BAGS, com.pokato.skywyrms.registry.ModItems.saddlebags()));
          //#else
-         this.spawnAtLocation(new ItemStack(com.pokato.skywyrms.registry.ModItems.saddlebags()));
+         this.spawnAtLocation(this.takeOff(WORN_BAGS, com.pokato.skywyrms.registry.ModItems.saddlebags()));
          //#endif
          net.minecraft.world.Containers.dropContents(level, this, this.bags);
          hadBags = false;
@@ -836,6 +852,9 @@ public class DragonEntity extends TamableAnimal {
             net.minecraft.world.ContainerHelper.saveAllItems(output.child("Bags"), this.bags.getItems());
          }
       }
+      if (this.worn.stream().anyMatch(stack -> !stack.isEmpty())) {
+         net.minecraft.world.ContainerHelper.saveAllItems(output.child("Worn"), this.worn);
+      }
       this.genes().save(output);
    //#else
    public void addAdditionalSaveData(CompoundTag tag) {
@@ -873,6 +892,15 @@ public class DragonEntity extends TamableAnimal {
             tag.put("Bags", bagTag);
          }
       }
+      if (this.worn.stream().anyMatch(stack -> !stack.isEmpty())) {
+         CompoundTag wornTag = new CompoundTag();
+         //#if MC >= 12005
+         net.minecraft.world.ContainerHelper.saveAllItems(wornTag, this.worn, this.registryAccess());
+         //#else
+         net.minecraft.world.ContainerHelper.saveAllItems(wornTag, this.worn);
+         //#endif
+         tag.put("Worn", wornTag);
+      }
       tag.put("Genes", this.genes().toTag());
    //#endif
       if (this.isBaby() && this.growTicksTotal > 0) {
@@ -901,6 +929,8 @@ public class DragonEntity extends TamableAnimal {
       if ((gear & 8) != 0) {
          net.minecraft.world.ContainerHelper.loadAllItems(input.childOrEmpty("Bags"), this.bags.getItems());
       }
+      this.worn.clear();
+      net.minecraft.world.ContainerHelper.loadAllItems(input.childOrEmpty("Worn"), this.worn);
       this.entityData.set(DATA_GEAR, gear);
    //#else
    public void readAdditionalSaveData(CompoundTag tag) {
@@ -927,6 +957,16 @@ public class DragonEntity extends TamableAnimal {
          for (int i = 0; i < held.size(); i++) {
             this.bags.setItem(i, held.get(i));
          }
+         //#endif
+      }
+      this.worn.clear();
+      if (tag.contains("Worn")) {
+         //#if MC >= 12105
+         net.minecraft.world.ContainerHelper.loadAllItems(tag.getCompoundOrEmpty("Worn"), this.worn, this.registryAccess());
+         //#elif MC >= 12005
+         net.minecraft.world.ContainerHelper.loadAllItems(tag.getCompound("Worn"), this.worn, this.registryAccess());
+         //#else
+         net.minecraft.world.ContainerHelper.loadAllItems(tag.getCompound("Worn"), this.worn);
          //#endif
       }
       this.entityData.set(DATA_GEAR, gear);
@@ -1523,6 +1563,15 @@ public class DragonEntity extends TamableAnimal {
          }
 
          LivingEntity owner = this.getOwner();
+         if (target instanceof Player other) {
+            // 2.0.9: the rider answers for it, else the owner. With the owner away nobody does: then a tamed dragon's
+            // ability hits no player - a pool of venom left behind poisoned players with PvP off, and team mates
+            Player by = this.getControllingPassenger() instanceof Player rider ? rider : owner instanceof Player p ? p : null;
+            if (by == null ? mine != null : !by.canHarmPlayer(other)) {
+               return false;
+            }
+         }
+
          if (owner != null) {
             if (target == owner) {
                return false;
@@ -1684,9 +1733,9 @@ public class DragonEntity extends TamableAnimal {
       if (this.isSaddled() && this.level() instanceof ServerLevel level) {
          this.setSaddled(false);
          //#if MC >= 12102
-         this.spawnAtLocation(level, new ItemStack(Items.SADDLE));
+         this.spawnAtLocation(level, this.takeOff(WORN_SADDLE, Items.SADDLE));
          //#else
-         this.spawnAtLocation(new ItemStack(Items.SADDLE));
+         this.spawnAtLocation(this.takeOff(WORN_SADDLE, Items.SADDLE));
          //#endif
       }
 
@@ -2085,6 +2134,7 @@ public class DragonEntity extends TamableAnimal {
             } else if (!ModConfig.get().allowSaddles) {
                message(player, Component.translatable("message.skywyrms.saddles_disabled"));
             } else {
+               this.worn.set(WORN_SADDLE, stack.copyWithCount(1));
                //#if MC >= 12005
                stack.consume(1, player);
                //#else
@@ -2109,6 +2159,7 @@ public class DragonEntity extends TamableAnimal {
                message(player, Component.translatable("message.skywyrms.too_young_for_gear", new Object[]{this.getDisplayName()}));
             } else {
                int tier = armorItem.tier;
+               ItemStack put = stack.copyWithCount(1);
                //#if MC >= 12005
                stack.consume(1, player);
                //#else
@@ -2119,6 +2170,7 @@ public class DragonEntity extends TamableAnimal {
                //#endif
                this.dropGear(level, true, false);
                this.setGear(tier, this.hasBags());
+               this.worn.set(WORN_ARMOR, put);
                //#if MC >= 12005
                this.playSound((SoundEvent)SoundEvents.ARMOR_EQUIP_IRON.value(), 1.0F, 0.8F);
                //#else
@@ -2135,6 +2187,7 @@ public class DragonEntity extends TamableAnimal {
             } else if (!this.isSaddled()) {
                message(player, Component.translatable("message.skywyrms.bags_need_saddle", new Object[]{this.getDisplayName()}));
             } else {
+               this.worn.set(WORN_BAGS, stack.copyWithCount(1));
                //#if MC >= 12005
                stack.consume(1, player);
                //#else
@@ -2164,9 +2217,9 @@ public class DragonEntity extends TamableAnimal {
             } else {
                this.setSaddled(false);
                //#if MC >= 12102
-               this.spawnAtLocation(level, new ItemStack(Items.SADDLE));
+               this.spawnAtLocation(level, this.takeOff(WORN_SADDLE, Items.SADDLE));
                //#else
-               this.spawnAtLocation(new ItemStack(Items.SADDLE));
+               this.spawnAtLocation(this.takeOff(WORN_SADDLE, Items.SADDLE));
                //#endif
             }
 

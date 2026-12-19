@@ -26,6 +26,11 @@ public final class ClientHooks {
          com.pokato.skywyrms.client.fx.FxParticle.prepare();
          com.pokato.skywyrms.client.fx.FxIris.tick();
          com.pokato.skywyrms.client.fx.AimMark.tick(minecraft);
+      } else {
+         // 2.0.9: in the menu the last world is let go - the particles, the mark and the sound of the dive kept it in memory
+         com.pokato.skywyrms.client.fx.FxParticle.forget();
+         com.pokato.skywyrms.client.fx.AimMark.forget();
+         DiveWindSound.forget();
       }
       LocalPlayer player = minecraft.player;
       if (player == null) {

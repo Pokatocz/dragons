@@ -14,6 +14,7 @@ import java.lang.reflect.Method;
  */
 public final class FxIris {
    private static boolean looked;
+   private static boolean found;
    private static Object api;
    private static Method assign;
    private static Method inUse;
@@ -35,6 +36,7 @@ public final class FxIris {
       Class<?> type;
       try {
          type = Class.forName("net.irisshaders.iris.api.v0.IrisApi");
+         found = true;
          api = type.getMethod("getInstance").invoke(null);
          inUse = type.getMethod("isShaderPackInUse");
       } catch (ClassNotFoundException e) {
@@ -61,6 +63,12 @@ public final class FxIris {
       }
 
       Skywyrms.LOGGER.info("Iris found: the dragons' particles {}", assign != null ? "are given to it as its translucent particles" : "are drawn as the game's own (no assignPipeline)");
+   }
+
+   /** Iris (or Oculus) is there, with a shader pack on or without */
+   static boolean found() {
+      look();
+      return found;
    }
 
    /** Tells Iris to draw these pipelines (com.mojang.blaze3d RenderPipeline) as its translucent particles. */
