@@ -69,6 +69,8 @@ public final class Rig3Feet {
    private static final float SIT_UP = 22.0F;
    /** -Dskywyrms.rig3.sitslope=off: a sitting dragon is tipped by the ground as a standing one (up to 2.0.5), to compare */
    private static final boolean SIT_SLOPE = !"off".equals(System.getProperty("skywyrms.rig3.sitslope"));
+   /** -Dskywyrms.rig3.newground=off: a paw keeps the last ground it had through a whole flight, as up to 2.0.9 (to compare) */
+   private static final boolean NEW_GROUND = !"off".equals(System.getProperty("skywyrms.rig3.newground"));
    private static final float ROLL_MOST = 14.0F;
    /** a leg folds at most this much (model units) more than in the clip: on rougher ground the lowest paws hang */
    private static final float FOLD = 5.5F;
@@ -195,6 +197,8 @@ public final class Rig3Feet {
    private final float[] vel = new float[4];
    /** the ground under a standing paw, looked up once a tick */
    private final float[] stoodOn = new float[4];
+   /** 2.1.0: the paw has been in the air with the whole dragon: the ground it had before that is far away now */
+   private final boolean[] aloft = new boolean[4];
    private final float[] stoodLow = new float[4];
    private float stoodAge = Float.NaN;
    /** the clip, before the body is moved: the ball of each paw, from its ankle to the ball, the hock, and how paw and hock are turned */
@@ -881,6 +885,10 @@ public final class Rig3Feet {
             this.base[i] = this.support[i] = feet;
             this.vel[i] = 0.0F;
             this.swinging[i] = false;
+            if (NEW_GROUND) {
+               this.aloft[i] = true;
+               this.miss[i] = 0.0F;
+            }
          }
       }
       // ---- the body: tipped as the ground under the paws slopes, leaning into a turn
@@ -1145,6 +1153,14 @@ public final class Rig3Feet {
             } else {
                float here = groundAt(ground, wx, wz, blocksPerUnit, feet, false);
                float under = groundAt(ground, wx, wz, blocksPerUnit, feet, true);
+               // 2.1.0: just down from a flight, it starts from the ground that is under it now. (A dragon that loses its pilot in
+               // the air - told to sit up there, or its rider gets off - falls for six ticks before it flies by itself again,
+               // and for those its own feet are its ground. That height stayed in `loose` all the way down: it landed on a
+               // meadow with its front up as far as it goes, for as long as seven seconds.)
+               if (this.aloft[i]) {
+                  this.stoodOn[i] = under;
+                  this.loose[i] = this.support[i];
+               }
                float[] swing = planned ? this.swings[gaitNow][i] : null;
                float plan = Float.NaN;
                float seen = Float.NaN;
@@ -1260,6 +1276,9 @@ public final class Rig3Feet {
             this.base[i] = this.support[i] = feet;
             this.vel[i] = 0.0F;
             this.swinging[i] = false;
+         }
+         if (onGround) {
+            this.aloft[i] = false;
          }
          double shownX = cx + this.offX[i];
          double shownZ = cz + this.offZ[i] + this.hold[i];

@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "pattern": [
+    " GS",
+    " SG",
+    "L  "
+  ],
+  "key": {
+    "G": "minecraft:gold_ingot",
+    "S": "skywyrms:dragon_scale",
+    "L": "minecraft:leather"
+  },
+  "result": {
+    "id": "skywyrms:dragon_horn",
+    "count": 1
+  }
+}

@@ -42,9 +42,10 @@ public final class ModItems {
    private static CreativeModeTab mainTab;
    private static Item scale;
    private static Item saddlebags;
+   private static Item horn;
    private static final com.pokato.skywyrms.item.DragonArmorItem[] ARMORS = new com.pokato.skywyrms.item.DragonArmorItem[4];
 
-   /** 2.0: dropped by every dragon that is killed; needed for dragon armor and saddlebags */
+   /** 2.0: dropped by every dragon that is killed, and shed by a tamed one now and then (2.1.0); needed for dragon armor, saddlebags and the horn */
    public static synchronized Item scale() {
       if (scale == null) {
          scale = new Item(properties(Skywyrms.id("dragon_scale")));
@@ -59,6 +60,15 @@ public final class ModItems {
       }
 
       return saddlebags;
+   }
+
+   /** 2.1.0: calls the dragons of whoever blows it */
+   public static synchronized Item horn() {
+      if (horn == null) {
+         horn = new com.pokato.skywyrms.item.DragonHornItem(properties(Skywyrms.id("dragon_horn")).stacksTo(1).rarity(Rarity.UNCOMMON));
+      }
+
+      return horn;
    }
 
    /** tier 1 iron, 2 golden, 3 diamond, 4 netherite */
@@ -139,6 +149,7 @@ public final class ModItems {
                }
 
                output.accept(saddlebags());
+               output.accept(horn());
             })
             .build();
       }
@@ -195,6 +206,7 @@ public final class ModItems {
       }
 
       registrar.accept(Skywyrms.id("dragon_saddlebags"), saddlebags());
+      registrar.accept(Skywyrms.id("dragon_horn"), horn());
    }
 
    //#if MC < 12111

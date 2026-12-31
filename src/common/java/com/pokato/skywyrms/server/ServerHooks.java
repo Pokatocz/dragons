@@ -6,16 +6,28 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 
 public final class ServerHooks {
+   /** 2.1.0: what a client sends for the rider's bite (0 and 1: the ability key, 2: the saddlebags, 16 and more: jump and sprint) */
+   public static final byte BITE = 3;
+
    private ServerHooks() {
    }
 
    public static void onServerTick(MinecraftServer server) {
       DragonSpawner.tick(server);
+      HornCall.tick(server);
    }
 
    public static void onAbility(ServerPlayer player, AbilityPayload payload) {
       if (payload.ability() == 2) {
          DragonEntity.openBagsFor(player);
+         return;
+      }
+
+      if (payload.ability() == BITE) {
+         if (player.getVehicle() instanceof DragonEntity dragon) {
+            dragon.onBiteKey(player);
+         }
+
          return;
       }
 

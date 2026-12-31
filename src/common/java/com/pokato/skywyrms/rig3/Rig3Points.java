@@ -45,6 +45,7 @@ public final class Rig3Points {
    /** poses the dragon as the clips have it (the paws are not put on the ground: only a client that draws it does that) */
    public void pose(AnimState state) {
       this.animator.animate(this.pose, state);
+      this.animator.bite(this.pose, state);
       this.pose.solve();
    }
 

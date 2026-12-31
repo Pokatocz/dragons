@@ -14,6 +14,10 @@ import com.pokato.skywyrms.entity.ai.WanderFlightGoal;
 import com.pokato.skywyrms.registry.ModEntities;
 import com.pokato.skywyrms.registry.ModParticles;
 import com.pokato.skywyrms.registry.ModSounds;
+//#if MC < 12102
+import java.util.HashMap;
+import java.util.Map;
+//#endif
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 //#if MC < 12100
@@ -99,6 +103,8 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.ServerLevelAccessor;
 import net.minecraft.world.level.ClipContext.Block;
 import net.minecraft.world.level.ClipContext.Fluid;
+import net.minecraft.world.level.block.BaseFireBlock;
+import net.minecraft.world.level.block.Blocks;
 //#if MC >= 260400
 import net.minecraft.world.level.block.sounds.BlockSoundSet;
 //#else
@@ -128,6 +134,10 @@ public class DragonEntity extends TamableAnimal {
    public static final byte EVENT_BITE = 72;
    public static final byte EVENT_SNEEZE = 73;
    public static final byte EVENT_TAKEOFF = 74;
+   /** 2.1.0, only to the rider: the server knows the bite and has it switched on (see offersBite) */
+   public static final byte EVENT_BITE_READY = 75;
+   /** 2.1.0: it shakes itself (and a scale falls off, see tickShed) */
+   public static final byte EVENT_SHED = 76;
    public static final float PURE_POWER = 1.15F;
    public static final float PURE_REGEN = 1.25F;
    private static final EntityDataAccessor<Boolean> DATA_FLYING = SynchedEntityData.defineId(DragonEntity.class, EntityDataSerializers.BOOLEAN);
@@ -162,6 +172,24 @@ public class DragonEntity extends TamableAnimal {
    private int regenDelay;
    private boolean abilityHeld;
    private int abilityCooldown;
+   /** 2.1.0, server: ticks until the rider's next bite, whether he asked for one shortly before that, the tick of the bite going on */
+   private int biteRest;
+   private boolean biteWanted;
+   private int biteTick;
+   /** server: where the ridden dragon was a tick ago (its speed is only known to the rider's own game) */
+   private Vec3 biteWas;
+   /** client: when the server said last that the rider may bite (tickCount), 0: never */
+   private int biteOffered;
+   /** 2.1.0, server: ticks until a tamed, grown dragon sheds its next scale; 0: not settled yet */
+   private int shedTicks;
+   /** where it was a second ago, once a scale is due */
+   private Vec3 shedAt;
+   /** 2.1.0, server: that many ticks more it is on its way to the horn and hits nobody back (comeAway) */
+   private int comingAway;
+   //#if MC < 12100
+   /** it was saved on a lead (isTied) */
+   private boolean leadSaved;
+   //#endif
    private int breathTicks;
    private int aiBreathTicks;
    private int aiAbilityCooldown = 60;
@@ -181,6 +209,10 @@ public class DragonEntity extends TamableAnimal {
    private Vec3 lastSafe;
    private String lastSafeDim = "";
    private boolean safeUnder = true;
+   //#if MC < 12102
+   /** 2.1.0: when each rider last held the sneak key in the air: the note of it is taken back every tick (config sneakFliesDown), the horn asks */
+   private final Map<UUID, Integer> sneakKey = new HashMap<>();
+   //#endif
    /** 2.0.6: ticks a ridden dragon the server takes for walking has been in the air, and how high it was at first */
    private int riddenAir;
    private double riddenAirY;
@@ -633,6 +665,22 @@ public class DragonEntity extends TamableAnimal {
       }
    }
 
+   /**
+    * 2.1.0: would it be hurt where it is about to be put down or to land - in fire (unless fire does not hurt it), powder
+    * snow, thorns - or taken away again, by a portal? None of these is in the way of a creature: "no collision" is not enough.
+    */
+   public boolean wouldHarm(Level level, AABB there) {
+      for (BlockPos pos : BlockPos.betweenClosed(Mth.floor(there.minX), Mth.floor(there.minY), Mth.floor(there.minZ), Mth.floor(there.maxX), Mth.floor(there.maxY), Mth.floor(there.maxZ))) {
+         net.minecraft.world.level.block.Block block = level.getBlockState(pos).getBlock();
+         if (block instanceof BaseFireBlock && !this.fireImmune() || block == Blocks.POWDER_SNOW || block == Blocks.SWEET_BERRY_BUSH || block == Blocks.WITHER_ROSE
+            || block == Blocks.NETHER_PORTAL || block == Blocks.END_PORTAL || block == Blocks.END_GATEWAY) {
+            return true;
+         }
+      }
+
+      return false;
+   }
+
    //#if MC >= 12102
    public SpawnGroupData finalizeSpawn(ServerLevelAccessor level, DifficultyInstance difficulty, EntitySpawnReason reason, SpawnGroupData data) {
    //#elif MC < 12100
@@ -657,7 +705,7 @@ public class DragonEntity extends TamableAnimal {
                   // the game itself only takes a spot a mob can stand on, out of water).
                   // (2.0.9: looked at where it will stand, in the middle of the block - not with the fraction it has now)
                   AABB there = this.getBoundingBox().move(pos.getX() + 0.5 - this.getX(), pos.getY() - this.getY(), pos.getZ() + 0.5 - this.getZ());
-                  if (this.level().noCollision(this, there) && !this.level().containsAnyLiquid(there)) {
+                  if (this.level().noCollision(this, there) && !this.level().containsAnyLiquid(there) && !this.wouldHarm(this.level(), there)) {
                      this.moveTo(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5, this.getYRot(), this.getXRot());
                      this.navigation.stop();
                      return;
@@ -697,6 +745,14 @@ public class DragonEntity extends TamableAnimal {
       return ModConfig.get().sneakFliesDown && this.isFlying() && !this.onGround() && !this.isInWater();
    }
 
+   //#if MC < 12102
+   /** 2.1.0: does this rider hold the sneak key? (the player's own note of it is taken back while he flies; from 1.21.2 the game knows his keys) */
+   public boolean holdsSneakKey(Player rider) {
+      Integer last = this.sneakKey.get(rider.getUUID());
+      return last != null && this.tickCount - last <= 3;
+   }
+
+   //#endif
    public void setFlying(boolean flying) {
       if (!flying) {
          this.takeoffTimer = 0;
@@ -835,6 +891,7 @@ public class DragonEntity extends TamableAnimal {
          output.putBoolean("Flying", true); // 2.0.6: a rider who logs out in the air comes back in the air, not falling
       }
       output.putFloat("Energy", this.energy);
+      output.putInt("Shed", this.shedTicks);
       if (this.isHostile()) {
          output.putBoolean("Hostile", true);
       }
@@ -864,6 +921,7 @@ public class DragonEntity extends TamableAnimal {
          tag.putBoolean("Flying", true); // 2.0.6: a rider who logs out in the air comes back in the air, not falling
       }
       tag.putFloat("Energy", this.energy);
+      tag.putInt("Shed", this.shedTicks);
       if (this.isHostile()) {
          tag.putBoolean("Hostile", true);
       }
@@ -924,6 +982,7 @@ public class DragonEntity extends TamableAnimal {
          this.setFlying(true);
       }
       this.energy = Mth.clamp(input.getFloatOr("Energy", 100.0F), 0.0F, 100.0F);
+      this.shedTicks = input.getIntOr("Shed", 0);
       int gear = input.getIntOr("Gear", 0);
       this.bags.clearContent();
       if ((gear & 8) != 0) {
@@ -935,6 +994,9 @@ public class DragonEntity extends TamableAnimal {
    //#else
    public void readAdditionalSaveData(CompoundTag tag) {
       super.readAdditionalSaveData(tag);
+      //#if MC < 12100
+      this.leadSaved = tag.contains("Leash") || tag.contains("leash"); // (the second one since 1.20.5)
+      //#endif
       this.setSaddled(Nbt.getBoolean(tag, "Saddled", false));
       this.hostile = Nbt.getBoolean(tag, "Hostile", false);
       this.wandering = Nbt.getBoolean(tag, "Wandering", false);
@@ -944,6 +1006,7 @@ public class DragonEntity extends TamableAnimal {
          this.setFlying(true);
       }
       this.energy = Mth.clamp(Nbt.getFloat(tag, "Energy", 100.0F), 0.0F, 100.0F);
+      this.shedTicks = Nbt.getInt(tag, "Shed", 0);
       int gear = Nbt.getInt(tag, "Gear", 0);
       this.bags.clearContent();
       if ((gear & 8) != 0 && tag.contains("Bags")) {
@@ -1006,7 +1069,11 @@ public class DragonEntity extends TamableAnimal {
       this.goalSelector.addGoal(8, new RandomLookAroundGoal(this));
       this.targetSelector.addGoal(1, new OwnerHurtByTargetGoal(this));
       this.targetSelector.addGoal(2, new OwnerHurtTargetGoal(this));
-      this.targetSelector.addGoal(3, new HurtByTargetGoal(this, new Class[0]));
+      this.targetSelector.addGoal(3, new HurtByTargetGoal(this, new Class[0]) {
+         public boolean canUse() {
+            return DragonEntity.this.comingAway <= 0 && super.canUse();
+         }
+      });
       this.targetSelector.addGoal(4, new com.pokato.skywyrms.entity.ai.HostileTargetGoal(this));
    }
 
@@ -1220,6 +1287,10 @@ public class DragonEntity extends TamableAnimal {
          this.updateGrowth();
       }
 
+      if ((this.tickCount + this.getId()) % 20 == 0) {
+         this.noteWhereItIs();
+      }
+
       if (this.isBaby() && this.isAlive() && --this.sneezeTimer <= 0) {
          this.sneezeTimer = 300 + this.random.nextInt(500);
          this.broadcastAnim((byte)73);
@@ -1245,6 +1316,8 @@ public class DragonEntity extends TamableAnimal {
          }
       }
 
+      this.tickBite(level);
+      this.tickShed(level);
       LivingEntity rider = this.getControllingPassenger();
       if (this.sneakFliesDown()) {
          // 1.2.8, config sneakFliesDown: high in the air the sneak key does not throw the rider off. A passenger's rideTick() runs right after
@@ -1253,6 +1326,9 @@ public class DragonEntity extends TamableAnimal {
          for (Entity passenger : this.getPassengers()) {
             if (passenger instanceof Player player && player.isShiftKeyDown()) {
                player.setShiftKeyDown(false);
+               //#if MC < 12102
+               this.sneakKey.put(player.getUUID(), this.tickCount);
+               //#endif
             }
          }
       }
@@ -1332,6 +1408,22 @@ public class DragonEntity extends TamableAnimal {
       }
    }
 
+   /** 2.1.0: writes down where it is, so the horn finds it wherever that is (DragonRoster): once a second, and just below */
+   private void noteWhereItIs() {
+      if (this.isTame() && !this.isRemoved() && this.level() instanceof ServerLevel level && level.getServer().isSameThread()) {
+         com.pokato.skywyrms.server.DragonRoster.note(level.getServer(), this);
+      }
+   }
+
+   /**
+    * 2.1.0: the game calls this when a creature comes into the loaded part of the world and when it goes out of it - also
+    * one a command puts where nobody is: from then on it has no more ticks to say where it is.
+    */
+   public void updateDynamicGameEventListener(java.util.function.BiConsumer<net.minecraft.world.level.gameevent.DynamicGameEventListener<?>, ServerLevel> change) {
+      super.updateDynamicGameEventListener(change);
+      this.noteWhereItIs();
+   }
+
    private boolean isGrounded() {
       return this.onGround() ? true : this.isNoAi() && !this.level().noCollision(this, this.getBoundingBox().move(0.0, -0.2, 0.0));
    }
@@ -1372,6 +1464,10 @@ public class DragonEntity extends TamableAnimal {
    //#endif
       if (this.aiAbilityCooldown > 0) {
          this.aiAbilityCooldown--;
+      }
+
+      if (this.comingAway > 0 && --this.comingAway == 0) {
+         this.setLastHurtByMob(null); // (who hit it on the way is left behind)
       }
 
       if (this.isVehicle() && this.getControllingPassenger() != null) {
@@ -1685,6 +1781,225 @@ public class DragonEntity extends TamableAnimal {
       }
    }
 
+   /**
+    * 2.1.0: the horn put it into the sky: it flies, and its follow goal steers it from here
+    * @param ground where it can come down if nobody steers it (not where it last stood: that is far away now), or null
+    */
+   public void flyIn(Vec3 motion, Vec3 ground) {
+      this.lastSafe = ground;
+      this.lastSafeDim = this.level().dimension().toString();
+      this.setAiFlying(true);
+      this.setFlying(true);
+      this.setDeltaMovement(motion);
+      markMoved(this);
+      this.runLater(30, () -> {
+         // (its owner was gone before the goal took over: nobody steers it, so it comes down by itself)
+         if (this.aiFlying && this.goalSelector.getAvailableGoals().stream().noneMatch(goal -> goal.isRunning() && goal.getGoal() instanceof DragonFollowGoal)) {
+            this.setAiFlying(false);
+         }
+      });
+   }
+
+   /** 2.1.0: the horn called it from far away - a roar that is heard from there */
+   public void answer() {
+      this.broadcastAnim((byte)70);
+      this.playSound(ModSounds.voice(this.kind, ModSounds.Voice.ROAR), 6.0F, this.getVoicePitch());
+   }
+
+   /** 2.1.0: one bite of the rider a second; it costs no energy (the ability does) */
+   public static final int BITE_EVERY = 20;
+   /** how far in front of its mouth the jaws still reach, and how far to the side (blocks) */
+   private static final double BITE_AHEAD = 2.5;
+   private static final double BITE_ASIDE = 1.5;
+
+   /** client: the server lets the rider bite. An older server does not know the key and would take it for the ability's. */
+   public boolean offersBite() {
+      return this.biteOffered > 0 && this.tickCount - this.biteOffered < 70;
+   }
+
+   /** 2.1.0: the rider's attack key (ServerHooks): the dragon bites what is in front of it */
+   public void onBiteKey(ServerPlayer player) {
+      if (this.getControllingPassenger() != player || !this.isAlive() || !ModConfig.get().dragonBite) {
+         return;
+      }
+
+      if (this.biteRest > 0) {
+         this.biteWanted = this.biteRest <= 6; // (a little early: it follows as soon as it can)
+      } else {
+         this.startBite();
+      }
+   }
+
+   private void startBite() {
+      this.biteWanted = false;
+      if (!this.isBreathing()) { // (with fire in its mouth it does not)
+         this.biteRest = BITE_EVERY;
+         this.biteTick = 1;
+         this.broadcastAnim(EVENT_BITE);
+      }
+   }
+
+   private void tickBite(ServerLevel level) {
+      Vec3 went = Vec3.ZERO;
+      if (this.getControllingPassenger() instanceof ServerPlayer rider) {
+         Vec3 here = this.position();
+         if (this.biteWas != null && this.biteWas.distanceToSqr(here) < 9.0) { // (further than that it did not fly but blink)
+            went = here.subtract(this.biteWas);
+         }
+
+         this.biteWas = here;
+         if (ModConfig.get().dragonBite && (this.tickCount + this.getId()) % 20 == 0) {
+            rider.connection.send(new net.minecraft.network.protocol.game.ClientboundEntityEventPacket(this, EVENT_BITE_READY));
+         }
+      } else {
+         this.biteWas = null;
+         this.biteWanted = false;
+         this.biteTick = 0;
+      }
+
+      if (this.biteTick > 0 && ++this.biteTick > com.pokato.skywyrms.rig3.Rig3Animator.BITE_SHUT) {
+         int shut = com.pokato.skywyrms.rig3.Rig3Animator.BITE_SHUT;
+         if (this.biteTick == shut + 1) {
+            Vec3 mouth = this.mouthPosition();
+            level.playSound(null, mouth.x, mouth.y, mouth.z, ModSounds.get(ModSounds.BITE), this.getSoundSource(), 1.2F, this.getVoicePitch());
+         }
+
+         // (as the jaws shut and two ticks more: something may fly into them)
+         LivingEntity prey = this.bitten(level, went);
+         if (prey != null) {
+            this.biteHurts(level, prey);
+         }
+
+         if (prey != null || this.biteTick >= shut + 3) {
+            this.biteTick = 0;
+         }
+      }
+
+      if (this.biteRest > 0 && --this.biteRest == 0 && this.biteWanted) {
+         this.startBite();
+      }
+   }
+
+   /**
+    * What the jaws get hold of: what stands in front of the dragon, between its chest and a little past its mouth, on
+    * the side the rider looks to (as far as the head can turn), from the ground it stands on up to its mouth and as high
+    * as the rider aims. Of several the one under the rider's eyes, else the one nearest to the mouth. `went`: how far it
+    * went in the last tick (the rider sees it that much further on).
+    */
+   private LivingEntity bitten(ServerLevel level, Vec3 went) {
+      LivingEntity rider = this.abilityUser();
+      float yaw = this.yBodyRot + Mth.clamp(Mth.wrapDegrees(rider.getYRot() - this.yBodyRot), -75.0F, 75.0F);
+      Vec3 look = viewVector(Mth.clamp(rider.getXRot(), -60.0F, 60.0F), yaw);
+      Vec3 ahead = viewVector(0.0F, yaw);
+      Vec3 mouth = this.mouthPosition();
+      Vec3 end = mouth.add(look.scale(BITE_AHEAD)).add(went);
+      double far = Math.max(mouth.subtract(this.position()).dot(ahead), 0.0) + BITE_AHEAD * Math.max(0.3, look.dot(ahead)) + Math.max(0.0, went.dot(ahead));
+      double low = Math.min(this.getY(), Math.min(mouth.y, end.y)) - 0.7;
+      double high = Math.max(mouth.y, end.y) + 1.0;
+      Vec3 eye = rider.getEyePosition();
+      Vec3 sight = eye.add(rider.getLookAngle().scale(far + 8.0));
+      Vec3 chest = this.position().add(0.0, this.getBbHeight() * 0.6, 0.0);
+      boolean free = level.clip(new ClipContext(chest, mouth, Block.COLLIDER, Fluid.NONE, this)).getType() != Type.BLOCK; // (else its head is in a wall)
+      LivingEntity best = null;
+      double bestAt = Double.MAX_VALUE;
+      for (LivingEntity target : level.getEntitiesOfClass(LivingEntity.class, this.getBoundingBox().inflate(far, 4.0, far).minmax(new AABB(mouth, end).inflate(2.0)), this::canAbilityHit)) {
+         AABB box = target.getBoundingBox();
+         double half = target.getBbWidth() * 0.5;
+         double x = target.getX() - this.getX(), z = target.getZ() - this.getZ();
+         double along = x * ahead.x + z * ahead.z;
+         double aside = Math.abs(x * ahead.z - z * ahead.x);
+         if (along - half > far || along + half < this.getBbWidth() * 0.5 - 0.5 || aside - half > BITE_ASIDE || box.minY > high || box.maxY < low) {
+            continue;
+         }
+
+         Vec3 near = new Vec3(Mth.clamp(mouth.x, box.minX, box.maxX), Mth.clamp(mouth.y, box.minY, box.maxY), Mth.clamp(mouth.z, box.minZ, box.maxZ));
+         if ((!free || level.clip(new ClipContext(mouth, near, Block.COLLIDER, Fluid.NONE, this)).getType() == Type.BLOCK)
+            && level.clip(new ClipContext(eye, box.getCenter(), Block.COLLIDER, Fluid.NONE, this)).getType() == Type.BLOCK) {
+            continue; // (not through a wall)
+         }
+
+         double at = near.distanceToSqr(mouth) - (box.inflate(0.3).clip(eye, sight).isPresent() ? 1000.0 : 0.0);
+         if (at < bestAt) {
+            bestAt = at;
+            best = target;
+         }
+      }
+
+      return best;
+   }
+
+   private void biteHurts(ServerLevel level, LivingEntity prey) {
+      float amount = (float)this.getAttributeValue(Attributes.ATTACK_DAMAGE);
+      //#if MC >= 12102
+      boolean hurt = prey.hurtServer(level, this.abilityDamage(net.minecraft.world.damagesource.DamageTypes.MOB_ATTACK), amount);
+      //#else
+      boolean hurt = prey.hurt(this.abilityDamage(net.minecraft.world.damagesource.DamageTypes.MOB_ATTACK), amount);
+      //#endif
+      if (hurt) {
+         Vec3 off = new Vec3(prey.getX() - this.getX(), 0.0, prey.getZ() - this.getZ());
+         double give = 1.0 - Math.min(1.0, prey.getAttributeValue(Attributes.KNOCKBACK_RESISTANCE));
+         if (off.lengthSqr() > 1.0E-4 && give > 0.0) {
+            off = off.normalize().scale(0.12 * give); // (on top of the game's own: far enough to feel it, near enough for the next bite)
+            prey.push(off.x, 0.05 * give, off.z);
+            markMoved(prey);
+         }
+
+         Vec3 at = prey.getBoundingBox().getCenter();
+         level.sendParticles(ParticleTypes.CRIT, at.x, at.y, at.z, 10, prey.getBbWidth() * 0.3, prey.getBbHeight() * 0.25, prey.getBbWidth() * 0.3, 0.3);
+      }
+   }
+
+   /**
+    * 2.1.0: a tamed, grown dragon sheds a scale now and then (config scaleShedMinutes), so that nobody has to kill one for
+    * armor, saddlebags or a horn. It keeps it until it rests on the ground without a rider and somebody is near to find it.
+    */
+   private void tickShed(ServerLevel level) {
+      int every = ModConfig.get().scaleShedTicks();
+      if (every <= 0 || !this.isTame() || this.isBaby() || !this.isAlive()) {
+         return;
+      }
+
+      if (this.shedTicks <= 0 || this.shedTicks > every * 4 / 3 + 1) { // (just tamed or grown, or the config has a shorter time now)
+         this.shedTicks = this.nextShed(every);
+      }
+
+      if (this.shedTicks > 1) {
+         this.shedTicks--;
+         this.shedAt = null;
+      } else if ((this.tickCount + this.getId()) % 20 == 0) {
+         // (it has stood for a second: a dragon that walks, or has only just stopped, does not shake itself)
+         boolean stands = this.shedAt != null && this.shedAt.distanceToSqr(this.position()) < 0.01;
+         this.shedAt = this.position();
+         if (stands && !this.isVehicle() && !this.isFlying() && this.onGround() && !this.isInWater() && !this.isBreathing() && level.getNearestPlayer(this, 24.0) != null) {
+            this.shedTicks = this.nextShed(every);
+            level.broadcastEntityEvent(this, EVENT_SHED);
+            this.runLater(9, () -> this.shed(level));
+         }
+      }
+   }
+
+   private int nextShed(int every) {
+      return Math.max(2, every * 2 / 3 + this.random.nextInt(every * 2 / 3 + 1));
+   }
+
+   private void shed(ServerLevel level) {
+      if (!this.isAlive()) {
+         return;
+      }
+
+      Vec3 side = viewVector(0.0F, this.yBodyRot + (this.random.nextBoolean() ? 90.0F : -90.0F));
+      Vec3 at = this.position().add(side.scale(this.getBbWidth() * 0.5 + 0.3)).add(0.0, this.getBbHeight() * 0.5, 0.0);
+      net.minecraft.world.entity.item.ItemEntity scale = new net.minecraft.world.entity.item.ItemEntity(level, at.x, at.y, at.z, new ItemStack(com.pokato.skywyrms.registry.ModItems.scale()));
+      if (!level.noCollision(scale)) { // (it stands beside a wall)
+         scale.setPos(this.getX(), this.getY() + 0.3, this.getZ());
+      }
+
+      scale.setDeltaMovement(side.x * 0.12, 0.16, side.z * 0.12);
+      scale.setDefaultPickUpDelay();
+      level.addFreshEntity(scale);
+      level.playSound(null, at.x, at.y, at.z, ModSounds.get(ModSounds.SHED), this.getSoundSource(), 0.9F, 0.95F + this.random.nextFloat() * 0.2F);
+   }
+
    private boolean applyAnimEvent(byte event) {
       switch (event) {
          case 70:
@@ -1694,7 +2009,7 @@ public class DragonEntity extends TamableAnimal {
             this.anim.flashTicks = 9;
             break;
          case 72:
-            this.anim.biteTicks = 10;
+            this.anim.biteTicks = DragonAnim.BITE_DURATION;
             break;
          case 73:
             this.anim.roarTicks = 12;
@@ -1713,7 +2028,13 @@ public class DragonEntity extends TamableAnimal {
    }
 
    public void handleEntityEvent(byte event) {
-      if (!this.applyAnimEvent(event)) {
+      if (event == EVENT_BITE_READY) {
+         this.biteOffered = Math.max(1, this.tickCount);
+      } else if (event == EVENT_SHED) {
+         if (!this.isInSittingPose()) {
+            this.anim.playIdle(com.pokato.skywyrms.anim.AnimState.IDLE_SHAKE);
+         }
+      } else if (!this.applyAnimEvent(event)) {
          super.handleEntityEvent(event);
       }
    }
@@ -1744,6 +2065,15 @@ public class DragonEntity extends TamableAnimal {
       }
 
       super.die(source);
+   }
+
+   /** 2.1.0: a dragon that is dead or taken away is no longer on the list the horn calls from */
+   public void remove(Entity.RemovalReason reason) {
+      if (reason.shouldDestroy() && this.isTame() && this.level() instanceof ServerLevel level) {
+         com.pokato.skywyrms.server.DragonRoster.of(level.getServer()).forget(this.getUUID());
+      }
+
+      super.remove(reason);
    }
 
    //#if MC >= 12102
@@ -2036,6 +2366,11 @@ public class DragonEntity extends TamableAnimal {
          }
       } else if (!this.isOwnedBy(player)) {
          return InteractionResult.PASS;
+      } else if ((stack.is(com.pokato.skywyrms.registry.ModItems.horn()) || hand == InteractionHand.OFF_HAND && player.getMainHandItem().is(com.pokato.skywyrms.registry.ModItems.horn()))
+         && (player.isSecondaryUseActive() || this.isBaby() || !this.isSaddled())) {
+         // 2.1.0: then the horn is blown (a click on a saddled dragon mounts it, also with the horn in the hand). While the
+         // horn still rests the game goes on to the other hand: the empty hand would give this one dragon an order of its own.
+         return InteractionResult.PASS;
       } else if (isLoveFood(stack)) {
          if (!client) {
             if (this.isBaby()) {
@@ -2230,21 +2565,9 @@ public class DragonEntity extends TamableAnimal {
       } else if (player.isSecondaryUseActive()) {
          if (!client) {
             // 1.3.0: follow -> stay -> roam -> follow
-            String key;
-            if (this.isOrderedToSit()) {
-               this.setOrderedToSit(false);
-               this.setWandering(true);
-               key = "message.skywyrms.wandering";
-            } else if (this.wandering) {
-               this.setWandering(false);
-               key = "message.skywyrms.following";
-            } else {
-               this.setOrderedToSit(true);
-               key = "message.skywyrms.staying";
-            }
-            this.jumping = false;
-            this.getNavigation().stop();
-            this.setTarget(null);
+            int next = nextOrder(this.order());
+            this.giveOrder(next);
+            String key = next == STAY ? "message.skywyrms.staying" : next == ROAM ? "message.skywyrms.wandering" : "message.skywyrms.following";
             message(player, Component.translatable(key, new Object[]{this.getDisplayName()}));
          }
 
@@ -2275,6 +2598,52 @@ public class DragonEntity extends TamableAnimal {
 
          return InteractionResult.SUCCESS;
       }
+   }
+
+   /** what its owner told a tamed dragon to do (a sneaking click, or 2.1.0 the horn) */
+   public static final int FOLLOW = 0;
+   public static final int STAY = 1;
+   public static final int ROAM = 2;
+
+   public int order() {
+      return this.isOrderedToSit() ? STAY : this.wandering ? ROAM : FOLLOW;
+   }
+
+   /** follow, stay, roam, and again */
+   public static int nextOrder(int order) {
+      return (order + 1) % 3;
+   }
+
+   public void giveOrder(int order) {
+      this.setOrderedToSit(order == STAY);
+      if (order != STAY) {
+         // (its sit goal does this when it ends - but one the horn takes out of an unloaded chunk was loaded sitting and
+         // is on its way before that goal ever began)
+         this.setInSittingPose(false);
+      }
+
+      this.setWandering(order == ROAM);
+      this.jumping = false;
+      this.getNavigation().stop();
+      // the fight is over: the goal that hit back would name the same enemy again on its next turn
+      this.setTarget(null);
+      this.setLastHurtByMob(null);
+      this.targetSelector.getAvailableGoals().forEach(goal -> goal.stop());
+   }
+
+   /** 2.1.0: the horn calls it from where it is: until it is well on its way it does not turn back on whoever still hits it (it does help its owner) */
+   public void comeAway() {
+      this.giveOrder(FOLLOW);
+      this.comingAway = 100;
+   }
+
+   /** Is it tied up? Also in the first moment after its part of the world was loaded, when the game has yet to put the lead back on. */
+   public boolean isTied() {
+      //#if MC >= 12100
+      return this.mayBeLeashed();
+      //#else
+      return this.isLeashed() || this.leadSaved && this.tickCount == 0;
+      //#endif
    }
 
    /** A wild dragon that attacks players (config hostileChance). Taming it ends that. */
@@ -2650,6 +3019,21 @@ public class DragonEntity extends TamableAnimal {
       }
    }
 
+   //#if MC >= 12100 && MC < 12102
+   /**
+    * 2.1.0: a creature that comes from far away (by the horn, or catching up with its owner) is shown to the player where it was
+    * before and then moved. In 1.21 and 1.21.1 the game moves it only as it ticks, and it does not tick out there, where the
+    * player's game has no world: the dragon stood beside him and could not be seen. From 1.21.2 the game puts it there at once.
+    */
+   public void lerpTo(double x, double y, double z, float yRot, float xRot, int steps) {
+      if (this.distanceToSqr(x, y, z) > 4096.0 || !this.level().getChunkSource().hasChunk(this.getBlockX() >> 4, this.getBlockZ() >> 4)) {
+         this.moveTo(x, y, z, yRot, xRot);
+      }
+
+      super.lerpTo(x, y, z, yRot, xRot, steps);
+   }
+
+   //#endif
    public static void markMoved(Entity entity) {
       //#if MC >= 12111
       entity.needsSync = true;

@@ -70,6 +70,12 @@ public final class ModConfig {
    public boolean wildDespawn = false;
    // 1.3.0
    public int wanderRadius = 20;
+   // 2.1.0: a dragon horn also calls dragons that are far away, in another dimension or in unloaded parts of the world
+   public boolean hornCallsFromAfar = true;
+   // 2.1.0: the attack key lets the dragon you ride bite what is in front of it
+   public boolean dragonBite = true;
+   // 2.1.0: about how often a tamed, grown dragon sheds a scale; 0 = never
+   public float scaleShedMinutes = 15.0F;
    // 2.0: client side - false turns off the glowing eyes and markings of dragons and eggs (some shader packs make the whole dragon glow)
    public boolean dragonGlow = true;
    private static ModConfig instance;
@@ -88,6 +94,11 @@ public final class ModConfig {
 
    public int babyGrowTicks() {
       return Math.max(20, Math.round(this.babyGrowMinutes * 1200.0F));
+   }
+
+   /** 0: dragons shed no scales */
+   public int scaleShedTicks() {
+      return this.scaleShedMinutes <= 0.0F ? 0 : Math.max(20, Math.round(this.scaleShedMinutes * 1200.0F));
    }
 
    public boolean abilityEnabled(String id) {
@@ -255,6 +266,9 @@ public final class ModConfig {
       c.hostileTamable = bool(json, "hostileTamable", true);
       c.wildDespawn = bool(json, "wildDespawn", false);
       c.wanderRadius = Math.round(number(json, "wanderRadius", c.wanderRadius, 6, 64));
+      c.hornCallsFromAfar = bool(json, "hornCallsFromAfar", true);
+      c.dragonBite = bool(json, "dragonBite", true);
+      c.scaleShedMinutes = number(json, "scaleShedMinutes", c.scaleShedMinutes, 0.0F, 10000.0F);
       c.dragonGlow = bool(json, "dragonGlow", true);
       return c;
    }
@@ -298,6 +312,9 @@ public final class ModConfig {
       out.addProperty("hostileTamable", this.hostileTamable);
       out.addProperty("wildDespawn", this.wildDespawn);
       out.addProperty("wanderRadius", this.wanderRadius);
+      out.addProperty("hornCallsFromAfar", this.hornCallsFromAfar);
+      out.addProperty("dragonBite", this.dragonBite);
+      out.addProperty("scaleShedMinutes", this.scaleShedMinutes);
       out.addProperty("dragonGlow", this.dragonGlow);
       JsonObject h = new JsonObject();
       // 2.0.1: there was no word on spawning, and a player read spawnChance 0.12 as 0.12 % (10 Dec)
@@ -319,9 +336,12 @@ public final class ModConfig {
       help(h, "hostileTamable", "true (default): a hostile dragon can be tamed with its taming item like any wild dragon and then stops being hostile. false: hostile dragons can't be tamed.");
       help(h, "wildDespawn", "false (default): wild dragons never despawn. true: wild dragons despawn like other mobs when no player is near (at once beyond 128 blocks, now and then beyond 32). Tamed, named, leashed dragons and hatchlings never despawn.");
       help(h, "wanderRadius", "6-64, default 20: how far a tamed dragon told to roam walks and flies from the spot where you left it. Sneak + right-click a tamed dragon switches follow -> stay -> roam.");
+      help(h, "hornCallsFromAfar", "true (default): a dragon horn calls your grown dragons from wherever they are, also from another dimension. false: only dragons within about 96 blocks hear it.");
+      help(h, "dragonBite", "true (default): the attack key (left mouse button) lets the dragon you ride bite what is in front of it. false: a rider can only use its ability.");
+      help(h, "scaleShedMinutes", "15 (default): a tamed, grown dragon sheds a dragon scale about every 15 minutes (between two thirds and four thirds of that), while it is on the ground without a rider and a player is near. 0: never, then scales only come from killed dragons.");
       help(h, "dragonGlow", "true (default): the eyes and markings of dragons and the cracks of eggs glow in the dark. false: no glow at all - use it if a shader pack or another mod makes the whole dragon glow or flicker. Client side.");
       help(h, "sneakFliesDown", "false (default): the sneak key (Left Shift) dismounts, also in the air. true: in the air the sneak key flies down and you only dismount on the ground or in water. In multiplayer set it on the server and in your own game.");
-      help(h, "restart", "Changes take effect after restarting the game / server.");
+      help(h, "restart", "Not needed (since 2.0.7): changes in this file are picked up within a few seconds, on a server too. Only the multipliers reach a dragon that is already there when it is loaded the next time.");
       out.add("_help", h);
       return out;
    }

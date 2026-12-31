@@ -402,7 +402,7 @@ public class DragonFollowGoal extends Goal {
                   }
 
                   AABB box = d.getBoundingBox().move(spot.subtract(d.position()));
-                  if (level.noCollision(d, box) && level.noCollision(d, box.move(0.0, 3.0, 0.0))) {
+                  if (level.noCollision(d, box) && level.noCollision(d, box.move(0.0, 3.0, 0.0)) && !d.wouldHarm(level, box)) { // (2.1.0: nor into a fire)
                      return spot;
                   }
                }

@@ -142,6 +142,20 @@ def old_recipes(mc, rec):
         os.rename(rec, os.path.join(os.path.dirname(rec), "recipes"))
 
 
+# From 1.21.11 on the game puts what is held at the mouth where the hand is first (by 0.56 -0.52 -0.72); before it did not.
+# So the horn at the mouth has other numbers there than in models/item/tooting_dragon_horn.json (tools/dragonlab/horn_view.py)
+HORN_TOOTING = {"firstperson_righthand": {"rotation": [0, -55, -15], "translation": [-2, -1.5, -7], "scale": [0.9, 0.9, 0.9]},
+                "firstperson_lefthand": {"rotation": [0, 125, 15], "translation": [-2, -1.5, -7], "scale": [0.9, 0.9, 0.9]}}
+
+
+def horn_at_the_mouth(mc, rdir):
+    p = os.path.join(rdir, "assets", "skywyrms", "models", "item", "tooting_dragon_horn.json")
+    if mcnum(mc) >= 12111:
+        model = json.load(open(p, encoding="utf-8"))
+        model["display"] = HORN_TOOTING
+        json.dump(model, open(p, "w", encoding="utf-8"), indent=2)
+
+
 def stage(loader, mc, defines, wdir):
     """preprocessed java -> wdir/src/main/java, resources + metadata -> wdir/src/main/resources"""
     jdir = os.path.join(wdir, "src", "main", "java")
@@ -153,6 +167,7 @@ def stage(loader, mc, defines, wdir):
         shutil.rmtree(os.path.join(rdir, "data", "skywyrms", "loot_table"), ignore_errors=True)
         shutil.copytree(os.path.join(SRC, "resources", "legacy_loot", "data"), os.path.join(rdir, "data"), dirs_exist_ok=True)
     old_recipes(mc, os.path.join(rdir, "data", "skywyrms", "recipe"))
+    horn_at_the_mouth(mc, rdir)
     version = props()["mod_version"]
     mdir = os.path.join(B, "meta", f"{loader}-{mc}")
     for root, _, fs in os.walk(mdir):

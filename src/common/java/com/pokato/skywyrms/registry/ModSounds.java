@@ -28,6 +28,10 @@ public final class ModSounds {
    public static final String VOID_ARRIVE = "ability.void_arrive";
    public static final String EGG_CRACK = "egg.crack";
    public static final String EGG_HATCH = "egg.hatch";
+   public static final String BITE = "dragon.bite";
+   public static final String SHED = "dragon.shed";
+   public static final String HORN_CALL = "horn.call";
+   public static final String HORN_ORDER = "horn.order";
    private static final Map<String, SoundEvent> EVENTS = new LinkedHashMap<>();
 
    private ModSounds() {
@@ -59,7 +63,11 @@ public final class ModSounds {
          "ability.boulder_hit",
          "ability.gale_breath",
          "egg.crack",
-         "egg.hatch"
+         "egg.hatch",
+         BITE,
+         SHED,
+         HORN_CALL,
+         HORN_ORDER
       );
       return names;
    }

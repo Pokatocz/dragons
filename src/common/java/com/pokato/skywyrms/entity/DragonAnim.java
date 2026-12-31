@@ -121,7 +121,7 @@ public final class DragonAnim {
    public int biteTicks;
    public int flashTicks;
    public static final int ROAR_DURATION = 32;
-   public static final int BITE_DURATION = 10;
+   public static final int BITE_DURATION = com.pokato.skywyrms.rig3.Rig3Animator.BITE_TICKS;
    private static final int IDLE_WINDOW = 160;
 
    /**
@@ -409,7 +409,7 @@ public final class DragonAnim {
 
       if (this.biteTicks > 0) {
          this.biteTicks--;
-         this.bite = 1.0F - this.biteTicks / 10.0F;
+         this.bite = 1.0F - (float)this.biteTicks / BITE_DURATION;
       } else {
          this.bite = 0.0F;
          this.biteO = 0.0F;
@@ -475,6 +475,13 @@ public final class DragonAnim {
          }
       }
 
+      if (this.idleAct == 0 && this.idleQueued != 0) { // (asked for from outside: it begins here, in the tick, so that its sound is heard too)
+         if (calm) {
+            this.startIdle(this.idleQueued);
+         }
+         this.idleQueued = 0;
+      }
+
       if (this.idleAct == 0 && this.idlePlannedStart >= 0L && time >= this.idlePlannedStart && time < this.idlePlannedStart + 6L) {
          int act = this.idlePlannedAct;
          boolean allowed = act == 4 || !ridden && (!sitting || act == 1 || act == 2);
@@ -505,19 +512,18 @@ public final class DragonAnim {
    }
 
    /**
-    * An idle act asked for from outside - only the game test (and the lab playing its records) asks. One of the dragon's
-    * own acts (from the game time, tickIdle) may be on then: cut off, the dragon was elsewhere from one frame to the next
-    * (a shake's root 34 degrees in a tick, a yawn's jaw 80 - in records of 9 Dec, made in a fresh world). So that one
-    * fades as when the dragon is disturbed, and this one begins after it. In the game itself nothing changes.
+    * An idle act asked for from outside: the shake with which a dragon sheds a scale (2.1.0), the game test, the lab
+    * playing its records. One of the dragon's own acts (from the game time, tickIdle) may be on then: cut off, the dragon
+    * was elsewhere from one frame to the next (a shake's root 34 degrees in a tick, a yawn's jaw 80 - in records of 9 Dec,
+    * made in a fresh world). So that one fades as when the dragon is disturbed, and this one begins after it. A dragon
+    * that does not stand calmly then does without it.
     */
    public void playIdle(int act) {
       this.idleAsked = act;
+      this.idleQueued = act;
       if (this.idleAct != 0 && this.idleW > 0.0F) {
-         this.idleQueued = act;
          this.idleCut = true;
-         return;
       }
-      this.startIdle(act);
    }
 
    private void startIdle(int act) {

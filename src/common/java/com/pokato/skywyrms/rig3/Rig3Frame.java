@@ -333,6 +333,7 @@ public final class Rig3Frame {
          this.springs.bones(pose, this.tailBones, this.neckBones, Float.isNaN(yawWas) ? 5.0F : dt, turning, this.rising, flying * flying * (3.0F - 2.0F * flying));
       }
       this.guard(pose, dt);
+      animator.bite(pose, a);
       pose.solve();
       this.blocksPerUnit = this.data.scale * ageScale / 16.0F;
       this.feet.hold(pose, x, y, z, this.yaw, this.blocksPerUnit, a.fly < 0.3F, age, a.gait, this.data.duty(a.run), this.data.distance(a.run),

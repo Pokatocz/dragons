@@ -747,5 +747,52 @@
         "name": "skywyrms:egg/hatch2"
       }
     ]
+  },
+  "dragon.bite": {
+    "subtitle": "subtitles.skywyrms.bite",
+    "sounds": [
+      {
+        "name": "skywyrms:dragon/bite1"
+      },
+      {
+        "name": "skywyrms:dragon/bite2"
+      },
+      {
+        "name": "skywyrms:dragon/bite3"
+      }
+    ]
+  },
+  "dragon.shed": {
+    "subtitle": "subtitles.skywyrms.shed",
+    "sounds": [
+      {
+        "name": "skywyrms:dragon/shed1"
+      },
+      {
+        "name": "skywyrms:dragon/shed2"
+      }
+    ]
+  },
+  "horn.call": {
+    "subtitle": "subtitles.skywyrms.horn",
+    "sounds": [
+      {
+        "name": "skywyrms:horn/call1"
+      },
+      {
+        "name": "skywyrms:horn/call2"
+      }
+    ]
+  },
+  "horn.order": {
+    "subtitle": "subtitles.skywyrms.horn",
+    "sounds": [
+      {
+        "name": "skywyrms:horn/order1"
+      },
+      {
+        "name": "skywyrms:horn/order2"
+      }
+    ]
   }
 }

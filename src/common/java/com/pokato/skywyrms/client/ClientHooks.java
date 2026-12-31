@@ -7,11 +7,19 @@ import com.pokato.skywyrms.platform.Platform;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
 
 public final class ClientHooks {
    private static boolean abilityDown;
    private static int lastInput;
    private static int ridingTicks;
+   private static int attackTicks;
+   //#if MC < 12104
+   private static boolean propertiesAdded;
+   //#endif
 
    private ClientHooks() {
    }
@@ -19,6 +27,12 @@ public final class ClientHooks {
    public static void onClientTick(Minecraft minecraft) {
       //#if AUTOTEST
       AutoTest.tick(minecraft);
+      //#endif
+      //#if MC < 12104
+      if (!propertiesAdded) {
+         propertiesAdded = true;
+         addHornProperty();
+      }
       //#endif
       if (minecraft.level != null) {
          // the particle layers are made as a world is entered, not at the first breath: the search for their order takes
@@ -40,6 +54,7 @@ public final class ClientHooks {
          abilityDown = false;
          lastInput = 0;
          ridingTicks = 0;
+         attackTicks = 0;
       } else {
          DragonEntity dragon = player.getVehicle() instanceof DragonEntity d && d.getControllingPassenger() == player ? d : null;
          // 1.2.8, config sneakFliesDown: in the air the sneak key flies down too (the server keeps the rider on, see DragonEntity.serverTick)
@@ -61,6 +76,15 @@ public final class ClientHooks {
             if (dragon != null || !down) {
                Platform.get().sendToServer(new AbilityPayload((byte)(down ? 1 : 0)));
             }
+         }
+
+         // 2.1.0: the attack key bites, held down it goes on biting (the server says how often). What the player does with it
+         // himself stays as it is; when he is breaking a block the dragon keeps out of it
+         boolean attack = dragon != null && minecraft.options.keyAttack.isDown() && dragon.offersBite();
+         if (!attack) {
+            attackTicks = 0;
+         } else if (attackTicks++ % 5 == 0 && !digging(minecraft, player, dragon)) {
+            Platform.get().sendToServer(new AbilityPayload(com.pokato.skywyrms.server.ServerHooks.BITE));
          }
 
          while (ModKeys.ABILITY.consumeClick()) {
@@ -91,15 +115,61 @@ public final class ClientHooks {
             ridingTicks = 0;
          } else {
             ridingTicks++;
-            if (ridingTicks <= 120) {
+            if (ridingTicks <= 130) {
                if (ridingTicks % 10 == 1) {
-                  overlay(player, controlsHint(minecraft, dragon));
+                  overlay(player, ridingTicks > 80 && dragon.offersBite() ? Component.translatable("message.skywyrms.controls_bite", minecraft.options.keyAttack.getTranslatedKeyMessage())
+                     : controlsHint(minecraft, dragon));
                }
             } else if (ridingTicks % 4 == 0) {
                overlay(player, HudBar.build(dragon));
             }
          }
       }
+   }
+
+   //#if MC < 12104
+   /**
+    * 2.1.0: the horn held to the mouth has a model of its own; models/item/dragon_horn.json asks for it by the property
+    * "tooting" (from 1.21.4 on items/dragon_horn.json does that with what the game has itself). The game's function to add
+    * a property is private, and Forge and NeoForge have one of their own beside it: it is looked up by what it takes.
+    */
+   private static void addHornProperty() {
+      net.minecraft.client.renderer.item.ClampedItemPropertyFunction tooting =
+         (stack, level, holder, seed) -> holder != null && holder.isUsingItem() && holder.getUseItem() == stack ? 1.0F : 0.0F;
+      try {
+         for (java.lang.reflect.Method method : net.minecraft.client.renderer.item.ItemProperties.class.getDeclaredMethods()) {
+            Class<?>[] takes = method.getParameterTypes();
+            if (java.lang.reflect.Modifier.isStatic(method.getModifiers()) && takes.length == 3 && takes[0] == net.minecraft.world.item.Item.class
+               && takes[1] == net.minecraft.resources.ResourceLocation.class && takes[2].isInstance(tooting)) {
+               method.setAccessible(true);
+               method.invoke(null, com.pokato.skywyrms.registry.ModItems.horn(), com.pokato.skywyrms.Skywyrms.id("tooting"), tooting);
+               return;
+            }
+         }
+
+         com.pokato.skywyrms.Skywyrms.LOGGER.warn("The dragon horn keeps one model: no way to add an item property was found");
+      } catch (ReflectiveOperationException | RuntimeException e) {
+         com.pokato.skywyrms.Skywyrms.LOGGER.warn("The dragon horn keeps one model: {}", e.toString());
+      }
+   }
+
+   //#endif
+   /** a block is in the player's own reach under the cross, and no creature before it */
+   private static boolean digging(Minecraft minecraft, LocalPlayer player, DragonEntity dragon) {
+      HitResult hit = minecraft.hitResult;
+      if (hit == null || hit.getType() != HitResult.Type.BLOCK) {
+         return false;
+      }
+
+      Vec3 eye = player.getEyePosition();
+      Vec3 to = hit.getLocation();
+      for (LivingEntity other : player.level().getEntitiesOfClass(LivingEntity.class, new AABB(eye, to).inflate(1.0))) {
+         if (other != player && other != dragon && other.isAlive() && other.getBoundingBox().inflate(0.2).clip(eye, to).isPresent()) {
+            return false;
+         }
+      }
+
+      return true;
    }
 
    private static Component controlsHint(Minecraft minecraft, DragonEntity dragon) {

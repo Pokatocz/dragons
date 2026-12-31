@@ -13,6 +13,18 @@ public final class Rig3Animator {
    private static final float[] LOOK_YAW = {0.12F, 0.2F, 0.26F, 0.42F};
    private static final float[] LOOK_PITCH = {0.08F, 0.14F, 0.26F, 0.52F};
 
+   /**
+    * 2.1.0: the bite (tools/dragonlab/bite_view.py draws it with the same numbers). Degrees of neck1, neck2, neck3 and the
+    * head, + = up; on the ground, and in the air, where the neck is stretched already.
+    */
+   private static final float[][] BITE_WIND = {{12.0F, 10.0F, -6.0F, -15.0F}, {18.0F, 13.0F, -9.0F, -20.0F}};
+   private static final float[][] BITE_STRIKE = {{-20.0F, -12.0F, 5.0F, 22.0F}, {-9.0F, -5.0F, 2.0F, 10.0F}};
+   private static final float BITE_REACH = 1.1F;
+   private static final float BITE_JAW = 34.0F;
+   /** how long a bite takes, and when in it the jaws are shut (ticks) */
+   public static final int BITE_TICKS = 12;
+   public static final int BITE_SHUT = 5;
+
    private final Rig3Data data;
    private final Rig3Pose air;
    private final Rig3Pose ground;
@@ -61,6 +73,8 @@ public final class Rig3Animator {
     * drawing - the checks of the lab read them (a landing pose high in the air is a fault whatever the bones look like).
     */
    public float wTakeoff;
+   /** how far breath or roar have the jaws open in the pose made last (0 .. 1) */
+   private float jawOpen;
    public float wLand;
    public float wFlare;
    public float wHover;
@@ -244,7 +258,7 @@ public final class Rig3Animator {
          pose.move(this.lidL, -this.data.lidOut[0], this.data.lidOut[1], this.data.lidOut[2]);
       }
       float look = Math.max(-40.0F, Math.min(40.0F, -a.headPitch * DEG)) * (1.0F - 0.6F * flyW);
-      float open = Math.max(a.breath, Math.max(a.roar, (float)Math.sin(Math.PI * clamp01(a.bite))));
+      this.jawOpen = clamp01(Math.max(a.breath, a.roar));
       for (int i = 0; i < 4; i++) {
          // the neck takes back most of the extra pitch and of the roll: the head stays level; then it looks where it should
          // (in a steep dive it does not: the head points where the dragon falls, and the neck lets go of some of the
@@ -253,12 +267,33 @@ public final class Rig3Animator {
          pose.turn(this.neck[i], -extraPitch * NECK_SHARE[i] * back - (i < 2 ? 3.0F * steep : 0.0F) + look * LOOK_PITCH[i] + (i == 3 ? a.roar * 8.0F - a.hurt * 6.0F : 0.0F),
             yaw * LOOK_YAW[i] + turn * flyW * (i == 3 ? 6.0F : 4.0F), -roll * NECK_SHARE[i]);
       }
-      pose.turn(this.jaw, -26.0F * open, 0.0F, 0.0F);
+      pose.turn(this.jaw, -26.0F * this.jawOpen, 0.0F, 0.0F);
       for (int i = 0; i < 7; i++) {
          // the tail lags behind a turn and behind a change of height, more towards its tip
          float k = 0.6F + 0.25F * i;
          pose.turn(this.tail[i], extraPitch * 0.1F * k + (this.tailLag ? a.vertVel * 2.2F * flyW * k : 0.0F), this.tailLag ? -turn * (flyW * 3.0F + 2.0F) * k : 0.0F, 0.0F);
       }
       this.billow = flap * (beat < 0.55F ? 2.0F * (float)Math.sin(Math.PI * beat / 0.55F) : -1.5F * (float)Math.sin(Math.PI * (beat - 0.55F) / 0.45F));
+   }
+
+   /**
+    * 2.1.0: the bite, on top of a finished pose: the neck is drawn back and the jaws open (three ticks), the head shoots
+    * forward, the jaws shut at the end of that (BITE_SHUT), and it comes back. Up to 2.0.9 a bite only opened the jaws.
+    * On its own, after the guard against snaps (Rig3Frame): it is meant to be as quick as that.
+    */
+   public void bite(Rig3Pose pose, AnimState a) {
+      float t = clamp01(a.bite) * BITE_TICKS;
+      if (t <= 0.0F || t >= BITE_TICKS) {
+         return;
+      }
+      float wind = smooth(t / 3.0F) * (1.0F - smooth((t - 3.0F) / 1.8F));
+      float strike = smooth((t - 3.0F) / 2.2F) * (1.0F - smooth((t - 6.8F) / 5.2F));
+      float open = smooth((t - 0.5F) / 3.0F) * (1.0F - smooth(t - 4.6F));
+      float air = smooth(a.fly);
+      for (int i = 0; i < 4; i++) {
+         pose.turn(this.neck[i], wind * (BITE_WIND[0][i] + (BITE_WIND[1][i] - BITE_WIND[0][i]) * air) + strike * (BITE_STRIKE[0][i] + (BITE_STRIKE[1][i] - BITE_STRIKE[0][i]) * air), 0.0F, 0.0F);
+         pose.move(this.neck[i], 0.0F, 0.0F, -BITE_REACH * strike);
+      }
+      pose.turn(this.jaw, -BITE_JAW * open * (1.0F - this.jawOpen), 0.0F, 0.0F);
    }
 }

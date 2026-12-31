@@ -15,7 +15,9 @@ A Minecraft mod: tame, saddle, ride and breed eight elemental dragons – fire, 
 - Real flight: take off, steer where you look, bank, sprint, power-dive, land
 - Breeding with golden apples, dragon eggs that incubate, hatchlings that grow up
 - Genetics: two elements per dragon, 56 hybrids, inherited stats
-- Dragon armor (iron, gold, diamond, netherite) and saddlebags
+- The ridden dragon bites on the attack key (left mouse button), at no cost of energy
+- The Dragon Horn: calls your dragons from afar and from other dimensions; blown while sneaking it gives all of them one order
+- Dragon armor (iron, gold, diamond, netherite) and saddlebags, made with dragon scales – which tamed dragons also shed now and then
 - Wild dragons in fitting biomes – some of them hostile
 - Tamed dragons follow you, stay, or roam around a spot (sneak + right-click switches)
 - A large config (`config/skywyrms.json`): taming and food items, stat multipliers, ability switches, riding and saddles on/off, hostile dragons, despawning and more

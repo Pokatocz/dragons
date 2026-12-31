@@ -1,0 +1,18 @@
+{
+  "parent": "minecraft:item/tooting_goat_horn",
+  "textures": {
+    "layer0": "skywyrms:item/dragon_horn"
+  },
+  "display": {
+    "firstperson_righthand": {
+      "rotation": [ 0, -55, -20 ],
+      "translation": [ -2.8, -5, -8.5 ],
+      "scale": [ 0.7, 0.7, 0.7 ]
+    },
+    "firstperson_lefthand": {
+      "rotation": [ 0, 125, 20 ],
+      "translation": [ -2.8, -5, -8.5 ],
+      "scale": [ 0.7, 0.7, 0.7 ]
+    }
+  }
+}
